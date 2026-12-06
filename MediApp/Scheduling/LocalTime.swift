@@ -10,6 +10,16 @@ nonisolated struct LocalTime: Hashable, Comparable {
     }
 }
 
+nonisolated extension LocalTime {
+    /// The clock time of `date` in `zone`.
+    init(_ date: Date, in zone: TimeZone) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        self.init(hour: parts.hour!, minute: parts.minute!)
+    }
+}
+
 /// "08:00", the form schedule rules use in JSON.
 nonisolated extension LocalTime: Codable, CustomStringConvertible {
     init(from decoder: Decoder) throws {

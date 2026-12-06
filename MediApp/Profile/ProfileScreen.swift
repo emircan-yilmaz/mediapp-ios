@@ -8,27 +8,7 @@ struct ProfileScreen: View {
             Text("Görünüm")
                 .font(.figtree(.callout, .medium))
                 .foregroundStyle(Color(.secondaryText))
-            VStack(spacing: 0) {
-                ForEach(ThemeMode.allCases, id: \.self) { mode in
-                    if mode != ThemeMode.allCases.first { Divider() }
-                    // The whole row is the touch target, so nobody has to aim for the check mark.
-                    Button { themeMode = mode } label: {
-                        HStack {
-                            Text(mode.label)
-                            Spacer()
-                            if mode == themeMode {
-                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 56)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(mode == themeMode ? .isSelected : [])
-                }
-            }
-            .background(Color(.card), in: .rect(cornerRadius: 20))
+            ChoiceList(options: ThemeMode.allCases, selected: $themeMode, label: \.label)
         }
     }
 }

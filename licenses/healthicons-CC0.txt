@@ -1,0 +1,5 @@
+Health Icons icons
+
+Source: https://healthicons.org
+License: CC0 1.0 Universal (public domain)
+Legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode

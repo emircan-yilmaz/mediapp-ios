@@ -3,17 +3,33 @@ import SwiftUI
 
 @main
 struct MediAppApp: App {
+    /// A single connection for every screen, open as long as the app runs.
+    private let database: AppDatabase
+
+    /// The person whose medications are kept on this phone. Made once on first use, before any account exists;
+    /// signing up later will have to move the rows to the profile the backend creates.
+    private let profileId: String = {
+        if let id = UserDefaults.standard.string(forKey: "profileId") { return id }
+        let id = newId()
+        UserDefaults.standard.set(id, forKey: "profileId")
+        return id
+    }()
+
     init() {
         // Registering every bundled font here saves listing each file in Info.plist.
         for url in Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? [] {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
         assert(UIFont(name: "Figtree-SemiBold", size: 17) != nil, "Figtree is not in the app bundle")
+        // Nothing works without it, and failing to open it means a broken install, not something to work around.
+        database = try! AppDatabase.onDisk()
     }
 
     var body: some Scene {
         WindowGroup {
-            Home()
+            Home(database: database, profileId: profileId)
+                // The app's text is Turkish only, so the pickers' months and clocks are too.
+                .environment(\.locale, Locale(identifier: "tr"))
         }
     }
 }
@@ -44,6 +60,8 @@ private enum HomeTab: CaseIterable {
 
 /// The four tabs. Switching is a single state value; tabs are not screens stacked on each other.
 private struct Home: View {
+    let database: AppDatabase
+    let profileId: String
     @AppStorage("themeMode") private var themeMode = ThemeMode.system
     @State private var tab = HomeTab.today
 
@@ -53,6 +71,9 @@ private struct Home: View {
                 Tab(t.title, image: t.icon(selected: t == tab), value: t) {
                     VStack(alignment: .leading, spacing: 24) {
                         Text(t.title).font(.figtree(.title, .semibold))
+                        if t == .medications {
+                            MedicationsScreen(database: database, profileId: profileId)
+                        }
                         if t == .profile {
                             ProfileScreen(themeMode: $themeMode)
                         }

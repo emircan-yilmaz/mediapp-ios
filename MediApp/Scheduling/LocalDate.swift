@@ -13,9 +13,22 @@ nonisolated struct LocalDate: Hashable, Comparable {
 }
 
 nonisolated extension LocalDate {
+    /// The day `date` falls on in `zone`.
+    init(_ date: Date, in zone: TimeZone) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        self.init(year: parts.year!, month: parts.month!, day: parts.day!)
+    }
+
+    /// Today on this phone.
+    static var today: LocalDate {
+        LocalDate(.now, in: .current)
+    }
+
     /// The day `days` later, or earlier when negative.
     func adding(days: Int) -> LocalDate {
-        LocalDate(midnightUTC: Self.utc.date(byAdding: .day, value: days, to: midnightUTC)!)
+        LocalDate(Self.utc.date(byAdding: .day, value: days, to: midnightUTC)!, in: .gmt)
     }
 
     /// Whole days from this day to `other`; negative when `other` comes first.
@@ -53,11 +66,6 @@ nonisolated extension LocalDate {
     private var midnightUTC: Date {
         Self.utc.date(from: DateComponents(year: year, month: month, day: day))!
     }
-
-    private init(midnightUTC: Date) {
-        let parts = Self.utc.dateComponents([.year, .month, .day], from: midnightUTC)
-        self.init(year: parts.year!, month: parts.month!, day: parts.day!)
-    }
 }
 
 /// "2026-12-01", the form the API and the fixtures use.
@@ -72,7 +80,7 @@ nonisolated extension LocalDate: Codable, CustomStringConvertible {
         else { throw invalid }
         let date = LocalDate(year: year, month: month, day: day)
         // Calendar rolls a day that does not exist (2026-02-30) over into the next month instead of failing.
-        guard LocalDate(midnightUTC: date.midnightUTC) == date else { throw invalid }
+        guard LocalDate(date.midnightUTC, in: .gmt) == date else { throw invalid }
         self = date
     }
 

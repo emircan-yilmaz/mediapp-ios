@@ -8,9 +8,17 @@
     "development": "tr",
     "supported": [
       "Base",
-      "tr",
     ],
   },
+  "packages": [
+    {
+      "kind": "remote",
+      "repository": "https://github.com/groue/GRDB.swift.git",
+      "version": {
+        "up-to-next-major-version": "7.12.1",
+      },
+    },
+  ],
   "files": [
     { "kind": "folder", "path": "MediApp", "target-membership": [ "MediApp" ] },
     {
@@ -33,6 +41,13 @@
         "compile-sources",
         "frameworks",
         "resources",
+      ],
+      "package-product-members": [
+        {
+          "package": "GRDB.swift",
+          "product-name": "GRDB",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
