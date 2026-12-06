@@ -18,8 +18,10 @@
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/MediApp.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/MediAppTests.xctest", "id": "4E98443030C5F7C30038CF61", "type": "wrapper.cfbundle", "index": false },
       ],
     },
+    { "kind": "folder", "path": "MediAppTests", "target-membership": [ "MediAppTests" ] },
   ],
   "targets": [
     {
@@ -54,6 +56,33 @@
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "6.0",
         "TARGETED_DEVICE_FAMILY": "1",
+      },
+    }, {
+      "name": "MediAppTests",
+      "id": "4E98442F30C5F7C30038CF61",
+      "product": "Products/MediAppTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "MediApp",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "BUNDLE_LOADER": "$(TEST_HOST)",
+        "CODE_SIGN_STYLE": "Automatic",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "IPHONEOS_DEPLOYMENT_TARGET": "26.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "app.mediapp.tests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SDKROOT": "iphoneos",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
+        "SWIFT_VERSION": "6.0",
+        "TARGETED_DEVICE_FAMILY": "1",
+        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/MediApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MediApp",
       },
     },
   ],

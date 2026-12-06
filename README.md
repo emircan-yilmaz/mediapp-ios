@@ -11,8 +11,9 @@ Just started. The Android app is further along, and this one follows it in the s
 - The four tabs: Today, Calendar, Medications and Profile
 - The theme: warm beige with a dusty rose accent, in light and dark, with a setting to follow the phone or pick one
 - Figtree for the text, growing with the phone's text size setting
+- The schedule engine: the dose times each kind of schedule plans, and where a medication taken when needed stands (last dose, the earliest next one, doses in the last 24 hours)
 
-The schedule engine in Swift comes next, then medications, the Today and Calendar tabs, and reminders.
+Medications come next, then the Today and Calendar tabs, and reminders.
 
 The app is meant to work fully without an account. Reminders are set on the phone so they fire without a connection; the backend is there for backup, syncing between devices and, later on, sharing with family.
 
@@ -23,6 +24,8 @@ You need Xcode 27.2 or newer. Open `MediApp.xcodeproj` and run the `MediApp` sch
 ```sh
 xcodebuild build -project MediApp.xcodeproj -scheme MediApp -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
+
+The tests use Swift Testing. Run them with Cmd+U in Xcode, or with `xcodebuild test` and the same arguments.
 
 The app runs on iPhone with iOS 26 and newer.
 
@@ -35,9 +38,11 @@ The app runs on iPhone with iOS 26 and newer.
 | Path | What's in it |
 | --- | --- |
 | `MediApp/` | The app, by feature (`Profile`, ...) |
+| `MediApp/Scheduling/` | The schedule engine: rules, planned dose times, medications taken when needed |
 | `MediApp/UI/` | The appearance setting and the type scale |
 | `MediApp/Assets.xcassets/` | Colors, each with a light and a dark value, and icons |
 | `MediApp/Fonts/` | Figtree |
+| `MediAppTests/` | Tests; the engine runs against every file in `fixtures/` |
 | `fixtures/` | Shared test cases for the schedule engines |
 | `licenses/` | Licenses for the bundled font and icons |
 
