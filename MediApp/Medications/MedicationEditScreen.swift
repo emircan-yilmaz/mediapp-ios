@@ -14,13 +14,17 @@ struct MedicationEditScreen: View {
     @State private var showErrors = false
     @State private var busy = false
     @State private var saveFailed = false
+    @State private var actionFailed = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 if let draft = Binding($draft) {
-                    DraftForm(draft: draft, errors: showErrors ? draft.wrappedValue.errors : [])
-                        .padding(16)
+                    VStack(alignment: .leading, spacing: 28) {
+                        if medication?.archivedAt != nil { ArchivedNote() }
+                        DraftForm(draft: draft, errors: showErrors ? draft.wrappedValue.errors : [])
+                    }
+                    .padding(16)
                 }
             }
             .scrollDismissesKeyboard(.immediately)
@@ -31,6 +35,24 @@ struct MedicationEditScreen: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Vazgeç") { dismiss() }
                 }
+                if let medication {
+                    ToolbarItem(placement: .primaryAction) {
+                        // Archiving keeps the form open: the note at the top shows what happened, the same menu
+                        // undoes it.
+                        MedicationMenu(
+                            medication: medication,
+                            onArchiveChange: { archived in
+                                attempt { self.medication = try database.setArchived(medication, archived) }
+                            },
+                            onDelete: {
+                                attempt {
+                                    try database.delete(medication)
+                                    dismiss()
+                                }
+                            }
+                        )
+                    }
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 if let draft { saveBar(fixErrors: showErrors && !draft.errors.isEmpty) }
@@ -39,6 +61,7 @@ struct MedicationEditScreen: View {
         // Swiping the form away would lose what was typed; "Vazgeç" is the way out.
         .interactiveDismissDisabled()
         .alert("Kaydedilemedi. Bir daha dene.", isPresented: $saveFailed) {}
+        .alert("Yapılamadı. Bir daha dene.", isPresented: $actionFailed) {}
         .task { load() }
     }
 
@@ -88,6 +111,14 @@ struct MedicationEditScreen: View {
         } catch {
             assertionFailure("The medication could not be read: \(error)")
             dismiss()
+        }
+    }
+
+    private func attempt(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            actionFailed = true
         }
     }
 
@@ -422,6 +453,19 @@ private struct ChipGrid<Option: Hashable>: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+    }
+}
+
+private struct ArchivedNote: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Image("archive_fill")
+            Text("Bu ilaç arşivde: takvimde görünmez, kayıtları silinmez. Geri almak için sağ üstteki üç noktaya dokun.")
+                .font(.figtree(.subheadline))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.accentContainer), in: .rect(cornerRadius: 20))
     }
 }
 

@@ -32,6 +32,27 @@ struct DatabaseTests {
         }
     }
 
+    @Test func deletingOnlyMarksTheMedicationAndItsSchedules() throws {
+        let database = try AppDatabase(DatabaseQueue())
+        let medication = medication()
+        let schedule = schedule(of: medication.id)
+        try database.queue.write { db in
+            try medication.insert(db)
+            try schedule.insert(db)
+        }
+
+        try database.delete(medication)
+
+        try database.queue.read { db in
+            let m = try #require(try Medication.fetchOne(db, key: medication.id))
+            let s = try #require(try Schedule.fetchOne(db, key: schedule.id))
+            #expect(m.deletedAt != nil)
+            #expect(m.updatedAt == m.deletedAt)
+            #expect(s.deletedAt == m.deletedAt)
+            #expect(s.updatedAt == m.deletedAt)
+        }
+    }
+
     @Test func idsAreVersion7WithTheTimeFirst() throws {
         let id = newId()
         #expect(UUID(uuidString: id) != nil)

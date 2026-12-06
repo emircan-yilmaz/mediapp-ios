@@ -9,36 +9,58 @@ struct MedicationsScreen: View {
     @State private var medications: [Medication]?
     @State private var schedules: [String: Schedule] = [:]
     @State private var openForm: FormTarget?
+    @State private var showArchive = false
+    // The last archive change, offered for undo at the bottom for a while: the card moves out of sight, so say where
+    // it went and let a stray tap be taken back.
+    @State private var lastArchiveChange: Medication?
+    @State private var failed = false
 
     var body: some View {
+        let active = medications?.filter { $0.archivedAt == nil } ?? []
+        let archived = medications?.filter { $0.archivedAt != nil } ?? []
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                if medications?.isEmpty == true {
+            // Not lazy: a lazy stack reused a card moved into the archive with its old menu, still offering "archive".
+            VStack(alignment: .leading, spacing: 8) {
+                if medications != nil && active.isEmpty {
                     Text("Henüz ilaç eklenmedi.")
                     Text("Eklediğin ilaçlar burada listelenir.")
                         .font(.figtree(.subheadline))
                         .foregroundStyle(Color(.secondaryText))
                 }
-                ForEach(medications ?? []) { medication in
-                    Button { openForm = FormTarget(medicationId: medication.id) } label: {
-                        MedicationCard(medication: medication, schedule: schedules[medication.id])
+                ForEach(active, content: card)
+                if !archived.isEmpty {
+                    Button(showArchive ? "Arşivi gizle" : "Arşivdeki ilaçlar (\(archived.count))") {
+                        showArchive.toggle()
                     }
-                    .buttonStyle(.plain)
+                    .font(.figtree(.headline, .semibold))
+                    .foregroundStyle(.tint)
+                    .frame(minHeight: 44)
+                    if showArchive {
+                        ForEach(archived, content: card)
+                    }
                 }
             }
         }
         .safeAreaInset(edge: .bottom) {
-            Button { openForm = FormTarget(medicationId: nil) } label: {
-                Label { Text("İlaç ekle") } icon: { Image("plus_bold") }
-                    .font(.figtree(.headline, .semibold))
-                    .foregroundStyle(Color(.onAccent))
-                    .frame(minHeight: 44)
+            VStack(alignment: .trailing, spacing: 8) {
+                if let lastArchiveChange { undoBar(lastArchiveChange) }
+                Button { openForm = FormTarget(medicationId: nil) } label: {
+                    Label { Text("İlaç ekle") } icon: { Image("plus_bold") }
+                        .font(.figtree(.headline, .semibold))
+                        .foregroundStyle(Color(.onAccent))
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.top, 8)
         }
+        .task(id: lastArchiveChange) {
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { lastArchiveChange = nil }
+        }
+        .alert("Yapılamadı. Bir daha dene.", isPresented: $failed) {}
         .sheet(item: $openForm) { target in
             MedicationEditScreen(database: database, profileId: profileId, medicationId: target.medicationId)
         }
@@ -66,6 +88,58 @@ struct MedicationsScreen: View {
             }
         }
     }
+
+    private func card(_ medication: Medication) -> some View {
+        Button { openForm = FormTarget(medicationId: medication.id) } label: {
+            MedicationCard(medication: medication, schedule: schedules[medication.id])
+        }
+        .buttonStyle(.plain)
+        // Over the card rather than inside its button, so a tap on it opens the menu and not the form.
+        .overlay(alignment: .topTrailing) {
+            MedicationMenu(
+                medication: medication,
+                onArchiveChange: { archived in
+                    attempt {
+                        let saved = try database.setArchived(medication, archived)
+                        lastArchiveChange = saved
+                        AccessibilityNotification.Announcement(archiveMessage(saved)).post()
+                    }
+                },
+                onDelete: { attempt { try database.delete(medication) } }
+            )
+            .padding(4)
+        }
+    }
+
+    private func undoBar(_ change: Medication) -> some View {
+        HStack {
+            Text(archiveMessage(change)).frame(maxWidth: .infinity, alignment: .leading)
+            Button("Geri al") {
+                lastArchiveChange = nil
+                attempt { _ = try database.setArchived(change, change.archivedAt == nil) }
+            }
+            .font(.figtree(.headline, .semibold))
+            .foregroundStyle(.tint)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 44)
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.vertical, 6)
+        .background(Color(.accentContainer), in: .rect(cornerRadius: 16))
+    }
+
+    private func archiveMessage(_ medication: Medication) -> String {
+        "\(medication.name) \(medication.archivedAt == nil ? "arşivden çıkarıldı" : "arşive kaldırıldı")."
+    }
+
+    private func attempt(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            failed = true
+        }
+    }
 }
 
 /// Which medication the form opens; nil adds a new one.
@@ -91,6 +165,8 @@ private struct MedicationCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text([medication.name, medication.strength].compactMap(\.self).joined(separator: " "))
                     .font(.figtree(.headline, .semibold))
+                    // Room for the menu button laid over the card's corner; the lines below get the full width.
+                    .padding(.trailing, 32)
                 if let schedule {
                     Text(schedule.summary)
                         .font(.figtree(.subheadline))
