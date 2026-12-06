@@ -36,7 +36,7 @@ Bu klasörün asıl yeri backend deposu. Android ve iOS depoları birer kopyası
 - Kış saatine dönüşte iki kez yaşanan bir saatin ilki alınır.
 - `asNeeded` planlı doz üretmez.
 - `interval` kuralında `shiftOnLateDose` açıksa, alınan her doz sonrakini kendi alındığı andan sayar. Bir aralıktan fazla erken alınan doz planı geriye götüremeyeceği için yok sayılır. Saati sabit kurallar (`daily`, `weekly`, `everyNDays`) ve `shiftOnLateDose` kapalı aralıklar alınma saatlerine bakmaz.
-- `interval` kuralında `maxDosesPerDay` varsa plan her gün `firstDoseAt` saatinde yeniden başlar; bir günde en fazla o kadar doz, aralarında `everyHours` gerçek saat olacak şekilde planlanır. Son doz ertesi günün ilk dozundan önce biter. Günlük sayı planı sabitlediği için `shiftOnLateDose` kapalı olmalıdır. Aralık 24 saatten uzun olamaz ve sayı `24 / everyHours` sınırını aşamaz. Böylece "8 saatte bir, günde 2 doz" gece dozunu dışarıda bırakır.
+- `interval` kuralında `maxDosesPerDay` varsa plan her gün `firstDoseAt` saatinde yeniden başlar; bir günde en fazla o kadar doz, aralarında `everyHours` gerçek saat olacak şekilde planlanır. Son doz ertesi günün ilk dozundan önce biter; gece yarısını geçen doz ertesi güne düşer ve yalnızca o gün sorulsa da çıkar. Günlük sayı planı sabitlediği için `shiftOnLateDose` kapalı olmalıdır. Aralık 24 saatten uzun olamaz ve sayı `24 / everyHours` sınırını aşamaz. Böylece "8 saatte bir, günde 2 doz" gece dozunu dışarıda bırakır.
 
 ## Gerektiğinde alınan ilaçlar
 

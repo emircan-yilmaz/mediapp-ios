@@ -5,7 +5,7 @@ import Testing
 /// The engine against the fixtures shared with the backend and Android, one test case per file.
 struct EngineFixturesTests {
     @Test func fixturesAreFound() {
-        #expect(fixtureNames("schedules").count == 21)
+        #expect(fixtureNames("schedules").count == 22)
         #expect(fixtureNames("as-needed").count == 10)
     }
 

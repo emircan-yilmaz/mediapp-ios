@@ -1,0 +1,22 @@
+{
+  "description": "8 saatte bir, günde 3 doz: önceki günün planındaki 04:00 dozu yalnızca o gün sorulunca da çıkar",
+  "timeZone": "Europe/Istanbul",
+  "schedule": {
+    "startDate": "2026-12-01",
+    "endDate": null,
+    "rule": {
+      "kind": "interval",
+      "everyHours": 8,
+      "firstDoseAt": "12:00",
+      "shiftOnLateDose": false,
+      "maxDosesPerDay": 3
+    }
+  },
+  "from": "2026-12-02",
+  "to": "2026-12-02",
+  "expected": [
+    "2026-12-02T04:00:00+03:00",
+    "2026-12-02T12:00:00+03:00",
+    "2026-12-02T20:00:00+03:00"
+  ]
+}

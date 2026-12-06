@@ -55,9 +55,11 @@ nonisolated extension ScheduleRule {
         let windowStart = days.first!.startOfDay(in: zone)
         let windowEnd = days.last!.adding(days: 1).startOfDay(in: zone)
 
-        // A daily limit restarts the plan at firstDoseAt every day, so one day cannot move the next.
+        // A daily limit restarts the plan at firstDoseAt every day, so one day cannot move the next. The day before the
+        // window is planned too, because its last doses can fall after midnight.
         if let maxDoses = rule.maxDosesPerDay {
-            return days.flatMap { day in
+            let dayBefore = days.first!.adding(days: -1)
+            return ((dayBefore >= startDate ? [dayBefore] : []) + days).flatMap { day in
                 let cycleStart = day.at(rule.firstDoseAt, in: zone)
                 return (0..<maxDoses)
                     .map { cycleStart + Double($0) * step }

@@ -42,6 +42,10 @@ CASES = [
     ("interval-daily-limit-keeps-night-dose", "8 saatte bir, günde 3 doz: 04:00 dozu da planlanır", IST,
      "2026-12-01", None, {"kind": "interval", "everyHours": 8, "firstDoseAt": "12:00", "shiftOnLateDose": False,
                           "maxDosesPerDay": 3}, "2026-12-01", "2026-12-02"),
+    ("interval-daily-limit-night-dose-on-the-next-day",
+     "8 saatte bir, günde 3 doz: önceki günün planındaki 04:00 dozu yalnızca o gün sorulunca da çıkar", IST,
+     "2026-12-01", None, {"kind": "interval", "everyHours": 8, "firstDoseAt": "12:00", "shiftOnLateDose": False,
+                          "maxDosesPerDay": 3}, "2026-12-02", "2026-12-02"),
     ("interval-window-after-start", "12 saatte bir; sorgu başlangıçtan günler sonra", IST, "2026-12-01", None,
      EVERY_12_FIXED, "2026-12-05", "2026-12-05"),
     ("as-needed-has-no-planned-doses", "Gerektiğinde alınan ilacın planlı dozu yok", IST, "2026-12-01", None,
@@ -100,9 +104,10 @@ def expand(tz_name, start, end, rule, first_day, last_day, taken):
         window_end = resolve(last + timedelta(days=1), time(0), tz).astimezone(timezone.utc)
         max_doses = rule.get("maxDosesPerDay")
         if max_doses:
-            # The plan starts again at firstDoseAt every day and stops after the daily limit.
+            # The plan starts again at firstDoseAt every day and stops after the daily limit. The day before the
+            # window is planned too, because its last doses can fall after midnight.
             doses = []
-            day = first
+            day = max(first - timedelta(days=1), start)
             while day <= last:
                 cycle_start = resolve(day, time.fromisoformat(rule["firstDoseAt"]), tz).astimezone(timezone.utc)
                 for i in range(max_doses):
