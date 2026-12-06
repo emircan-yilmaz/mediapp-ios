@@ -32,12 +32,14 @@ nonisolated struct MedicationDraft: Equatable {
     var doseUnit: String
     var startDate: LocalDate
     var endDate: LocalDate?
+    /// The day the next schedule version starts; set while editing a schedule that has already begun.
+    var changeDate: LocalDate?
     var instructions = ""
 }
 
 nonisolated enum DraftError {
     case name, times, weekdays, everyNDays, everyHours, maxDosesPerDay, minHoursBetween, maxPerDay, doseAmount,
-         doseUnit, endDate
+         doseUnit, endDate, changeDate
 }
 
 /// A dose in the form's interval preview; `dayOffset` is 1 for a dose after midnight of the first day.
@@ -47,8 +49,8 @@ nonisolated struct IntervalDose: Equatable {
 }
 
 nonisolated extension MedicationDraft {
-    /// Opens a saved medication and its schedule in the form.
-    init(medication: Medication, schedule: Schedule) {
+    /// Opens a saved medication and its schedule in the form. A change to a started schedule begins today.
+    init(medication: Medication, schedule: Schedule, today: LocalDate = .today) {
         self.init(
             name: medication.name,
             strength: medication.strength ?? "",
@@ -57,6 +59,7 @@ nonisolated extension MedicationDraft {
             doseUnit: schedule.doseUnit,
             startDate: schedule.startDate,
             endDate: schedule.endDate,
+            changeDate: schedule.startDate <= today ? today : nil,
             instructions: schedule.instructions ?? ""
         )
         switch schedule.rule {
@@ -84,8 +87,9 @@ nonisolated extension MedicationDraft {
         }
     }
 
-    /// Same limits as the backend, so a saved medication is never rejected there.
-    var errors: Set<DraftError> {
+    /// Same limits as the backend, so a saved medication is never rejected there. `versioning` is true when saving
+    /// will start a new schedule version on `changeDate`.
+    func errors(versioning: Bool = false, today: LocalDate = .today) -> Set<DraftError> {
         var errors = Set<DraftError>()
         if name.trimmed.isEmpty { errors.insert(.name) }
         if kind.isTimed && times.isEmpty { errors.insert(.times) }
@@ -105,10 +109,26 @@ nonisolated extension MedicationDraft {
         if parseAmount(doseAmount) == nil { errors.insert(.doseAmount) }
         if doseUnit.trimmed.isEmpty { errors.insert(.doseUnit) }
         if let endDate, endDate < startDate { errors.insert(.endDate) }
+        if versioning {
+            if let changeDate {
+                // Days already passed keep the plan they were on.
+                if changeDate < today { errors.insert(.changeDate) }
+                if let endDate, endDate < changeDate { errors.insert(.endDate) }
+            } else {
+                errors.insert(.changeDate)
+            }
+        }
         return errors
     }
 
-    /// The rule to save. Call only when `errors` is empty.
+    /// Whether the rule or the dose differs from `schedule`; these changes start a new schedule version.
+    func planChanged(_ schedule: Schedule) -> Bool {
+        errors().isEmpty
+            && (rule != schedule.rule || parseAmount(doseAmount) != schedule.doseAmount
+                || doseUnit.trimmed != schedule.doseUnit)
+    }
+
+    /// The rule to save. Call only when `errors()` is empty.
     var rule: ScheduleRule {
         let times = Set(times).sorted()
         switch kind {
@@ -155,9 +175,19 @@ nonisolated extension MedicationDraft {
     }
 
     /// The rows to save. `medication` and `schedule` are the saved rows when editing and nil when adding; their
-    /// fields that the screen does not show (notes, archive date...) are kept as they are. Call only when `errors`
+    /// fields that the screen does not show (notes, archive date...) are kept as they are. Call only when `errors()`
     /// is empty.
-    func rows(profileId: String, medication: Medication?, schedule: Schedule?, now: Date) -> (Medication, Schedule) {
+    ///
+    /// When the rule or the dose changes and the plan has days before `changeDate`, the old row ends the day before
+    /// it and a new row starts on it, so past doses keep the plan they were taken under. Moving the start of a version
+    /// also moves `previous`'s end, so the two plans stay in order.
+    func rows(
+        profileId: String, medication: Medication?, schedule: Schedule?, now: Date, previous: Schedule? = nil
+    ) -> (Medication, [Schedule]) {
+        let rule = self.rule
+        let amount = parseAmount(doseAmount)!
+        let unit = doseUnit.trimmed
+        let instructions = self.instructions.trimmed.isEmpty ? nil : self.instructions.trimmed
         var m = medication
             ?? Medication(id: newId(), profileId: profileId, name: "", form: form, createdAt: now, updatedAt: now)
         m.name = name.trimmed
@@ -165,20 +195,48 @@ nonisolated extension MedicationDraft {
         m.form = form
         m.updatedAt = now
 
-        // shortcut: a changed rule or dose rewrites the saved schedule, so past days get the new plan too; fine while
-        // no dose is recorded on iOS, replace with schedule versions before the Today tab records doses.
-        var s = schedule ?? Schedule(
-            id: newId(), medicationId: m.id, startDate: startDate, doseAmount: 0, doseUnit: "", rule: rule,
-            createdAt: now, updatedAt: now
-        )
-        s.startDate = startDate
-        s.endDate = endDate
-        s.doseAmount = parseAmount(doseAmount)!
-        s.doseUnit = doseUnit.trimmed
-        s.instructions = instructions.trimmed.isEmpty ? nil : instructions.trimmed
-        s.rule = rule
-        if s != schedule { s.updatedAt = now }
-        return (m, s)
+        func newSchedule(startDate: LocalDate) -> Schedule {
+            Schedule(
+                id: newId(), medicationId: m.id, startDate: startDate, endDate: endDate, doseAmount: amount,
+                doseUnit: unit, instructions: instructions, rule: rule, createdAt: now, updatedAt: now
+            )
+        }
+        // The previous version ends the day before `start`.
+        func previousEnding(before start: LocalDate) -> Schedule? {
+            guard var previous else { return nil }
+            previous.endDate = start.adding(days: -1)
+            previous.updatedAt = now
+            return previous
+        }
+
+        guard let schedule else { return (m, [newSchedule(startDate: startDate)]) }
+
+        let planChanged = schedule.rule != rule || schedule.doseAmount != amount || schedule.doseUnit != unit
+        let startMoved = schedule.startDate != startDate
+        let changed = planChanged || schedule.endDate != endDate || schedule.instructions != instructions || startMoved
+        guard changed else { return (m, [schedule]) }
+
+        // A start moved to the change date or later leaves no day for the old plan; the whole plan moves instead.
+        if planChanged, let changeDate, startDate < changeDate {
+            // A start move made before the rule change still applies to the days the old plan keeps.
+            var ended = schedule
+            ended.startDate = startDate
+            ended.endDate = min(schedule.endDate ?? changeDate, changeDate.adding(days: -1))
+            ended.updatedAt = now
+            let previousEnd = startMoved ? previousEnding(before: startDate) : nil
+            return (m, [previousEnd, ended, newSchedule(startDate: changeDate)].compactMap(\.self))
+        }
+
+        var updated = schedule
+        updated.startDate = startDate
+        updated.endDate = endDate
+        updated.doseAmount = amount
+        updated.doseUnit = unit
+        updated.instructions = instructions
+        updated.rule = rule
+        updated.updatedAt = now
+        let previousEnd = startMoved ? previousEnding(before: startDate) : nil
+        return (m, [previousEnd, updated].compactMap(\.self))
     }
 
     /// The daily limit when it fits: the interval is a day at most and the doses fit within a day.

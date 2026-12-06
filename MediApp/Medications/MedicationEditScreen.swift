@@ -11,6 +11,8 @@ struct MedicationEditScreen: View {
     // The saved rows when editing; nil when adding.
     @State private var medication: Medication?
     @State private var schedule: Schedule?
+    // The version before `schedule`, whose end moves with `schedule`'s start.
+    @State private var previous: Schedule?
     @State private var showErrors = false
     @State private var busy = false
     @State private var saveFailed = false
@@ -22,7 +24,12 @@ struct MedicationEditScreen: View {
                 if let draft = Binding($draft) {
                     VStack(alignment: .leading, spacing: 28) {
                         if medication?.archivedAt != nil { ArchivedNote() }
-                        DraftForm(draft: draft, errors: showErrors ? draft.wrappedValue.errors : [])
+                        DraftForm(
+                            draft: draft,
+                            errors: showErrors ? draft.wrappedValue.errors(versioning: versioning) : [],
+                            versioning: versioning,
+                            previous: previous
+                        )
                     }
                     .padding(16)
                 }
@@ -55,7 +62,7 @@ struct MedicationEditScreen: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                if let draft { saveBar(fixErrors: showErrors && !draft.errors.isEmpty) }
+                if let draft { saveBar(fixErrors: showErrors && !draft.errors(versioning: versioning).isEmpty) }
             }
         }
         // Swiping the form away would lose what was typed; "Vazgeç" is the way out.
@@ -63,6 +70,16 @@ struct MedicationEditScreen: View {
         .alert("Kaydedilemedi. Bir daha dene.", isPresented: $saveFailed) {}
         .alert("Yapılamadı. Bir daha dene.", isPresented: $actionFailed) {}
         .task { load() }
+    }
+
+    /// Only a change to the rule or the dose starts a new version, and only when the plan has begun and its start
+    /// was not moved past today: such a start moves the whole plan, so "Başlangıç" stays on screen.
+    // shortcut: no dose is recorded on iOS yet, so a change can start today and a version's start can move freely
+    // after the previous one's; once the Today tab records doses, add Android's limits (an answer today moves the
+    // change to tomorrow, a start cannot move over a day with an answer).
+    private var versioning: Bool {
+        guard let draft, let schedule else { return false }
+        return schedule.startDate <= .today && draft.startDate <= .today && draft.planChanged(schedule)
     }
 
     private func saveBar(fixErrors: Bool) -> some View {
@@ -91,18 +108,21 @@ struct MedicationEditScreen: View {
             return
         }
         do {
-            let (m, s) = try database.queue.read { db in
+            let (m, versions) = try database.queue.read { db in
                 (
                     try Medication.fetchOne(db, key: medicationId),
                     try Schedule
                         .filter(Column("medicationId") == medicationId && Column("deletedAt") == nil)
                         .order(Column("startDate").desc)
-                        .fetchOne(db)
+                        .fetchAll(db)
                 )
             }
             guard let m else { return dismiss() }
+            // Only the newest version is edited; older ones stay as history.
+            let s = versions.first
             medication = m
             schedule = s
+            previous = versions.dropFirst().first
             draft = s.map { MedicationDraft(medication: m, schedule: $0) }
                 ?? MedicationDraft(
                     name: m.name, strength: m.strength ?? "", form: m.form, doseUnit: m.form.defaultUnit,
@@ -124,18 +144,21 @@ struct MedicationEditScreen: View {
 
     private func save() {
         guard let draft, !busy else { return }
-        guard draft.errors.isEmpty else {
+        guard draft.errors(versioning: versioning).isEmpty else {
             showErrors = true
             return
         }
         // A second tap while the form closes must not save a new medication twice under two ids.
         busy = true
-        let (m, s) = draft.rows(profileId: profileId, medication: medication, schedule: schedule, now: .now)
+        let (m, schedules) = draft.rows(
+            profileId: profileId, medication: medication, schedule: schedule, now: .now, previous: previous
+        )
         do {
-            // One transaction, so a medication is never saved without its schedule.
+            // One transaction, so a medication is never saved without its schedule, nor an old plan ended without
+            // the new one.
             try database.queue.write { db in
                 try m.upsert(db)
-                try s.upsert(db)
+                for s in schedules { try s.upsert(db) }
             }
             dismiss()
         } catch {
@@ -149,6 +172,8 @@ struct MedicationEditScreen: View {
 private struct DraftForm: View {
     @Binding var draft: MedicationDraft
     let errors: Set<DraftError>
+    let versioning: Bool
+    let previous: Schedule?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
@@ -304,26 +329,34 @@ private struct DraftForm: View {
     }
 
     @ViewBuilder private var dateFields: some View {
-        DatePicker("Başlangıç", selection: day($draft.startDate), displayedComponents: .date)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 56)
+        if versioning, let change = Binding($draft.changeDate) {
+            DayField(label: "Bu tarihten itibaren", day: change, from: .today)
+                .background(Color(.card), in: .rect(cornerRadius: 20))
+            Hint("Yeni plan bu tarihten sonraki dozlara uygulanır.")
+            ErrorText(error(.changeDate))
+        } else {
+            // A version starts after the previous one, which ends the day before.
+            DayField(
+                label: "Başlangıç", day: $draft.startDate, from: previous?.startDate.adding(days: 1),
+                through: draft.endDate
+            )
             .background(Color(.card), in: .rect(cornerRadius: 20))
+            if previous != nil { Hint("Önceki plan bu tarihten bir gün önce biter.") }
+        }
+        let endMin = versioning ? draft.changeDate ?? draft.startDate : draft.startDate
         if let end = Binding($draft.endDate) {
-            HStack {
-                let earliest = draft.startDate.startOfDay(in: .gmt)
-                DatePicker("Bitiş", selection: day(end), in: earliest..., displayedComponents: .date)
+            HStack(spacing: 0) {
+                DayField(label: "Bitiş", day: end, from: endMin)
                 Button { draft.endDate = nil } label: {
                     Image("x_bold").frame(width: 44, height: 44).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Bitiş tarihini kaldır")
             }
-            .padding(.leading, 16)
             .padding(.trailing, 4)
-            .frame(minHeight: 56)
             .background(Color(.card), in: .rect(cornerRadius: 20))
         } else {
-            Button { draft.endDate = draft.startDate } label: {
+            Button { draft.endDate = endMin } label: {
                 HStack {
                     Text("Bitiş")
                     Spacer()
@@ -359,8 +392,43 @@ private func clock(_ time: Binding<LocalTime>) -> Binding<Date> {
     )
 }
 
-private func day(_ day: Binding<LocalDate>) -> Binding<Date> {
-    Binding(get: { day.wrappedValue.startOfDay(in: .gmt) }, set: { day.wrappedValue = LocalDate($0, in: .gmt) })
+/// A day as a row: the whole row opens a calendar offering the days from `from` through `through`. The app writes
+/// the day itself, as in the list ("8 Ara 2026"); the system's compact picker switched to "8.12.2026" on its own.
+private struct DayField: View {
+    let label: String
+    @Binding var day: LocalDate
+    var from: LocalDate?
+    var through: LocalDate?
+    @State private var picking = false
+
+    var body: some View {
+        // The phone's own time zone, unlike the rest of the form, so the calendar marks the right day as today.
+        let lower = from?.startOfDay(in: .current) ?? .distantPast
+        // Never below `lower`: a range whose ends cross would stop the app.
+        let upper = max(lower, through?.startOfDay(in: .current) ?? .distantFuture)
+        let selection = Binding(get: { day.startOfDay(in: .current) }, set: { day = LocalDate($0, in: .current) })
+        Button { picking = true } label: {
+            HStack {
+                Text(label)
+                Spacer()
+                Text(day.display).foregroundStyle(.tint)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 56)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $picking) {
+            DatePicker(label, selection: selection, in: lower...upper, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .environment(\.timeZone, .current)
+                .frame(width: 320)
+                .padding(8)
+                .presentationCompactAdaptation(.popover)
+        }
+        // One tap on a day is enough; the calendar closes by itself.
+        .onChange(of: day) { picking = false }
+    }
 }
 
 private func isDigit(_ c: Character) -> Bool {
@@ -509,6 +577,7 @@ private extension DraftError {
         case .doseAmount: "Miktarı yaz, örneğin 1 ya da 0,5."
         case .doseUnit: "Birimi yaz, örneğin tablet ya da ml."
         case .endDate: "Bitiş tarihi, planın başlangıcından önce olamaz."
+        case .changeDate: "Değişiklik bu tarihte başlayamaz; daha ileri bir tarih seç."
         }
     }
 }
