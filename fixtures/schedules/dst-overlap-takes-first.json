@@ -1,0 +1,21 @@
+{
+  "description": "Kış saatine dönüşte iki kez yaşanan 02:30'un ilki alınır",
+  "timeZone": "Europe/Berlin",
+  "schedule": {
+    "startDate": "2026-10-01",
+    "endDate": null,
+    "rule": {
+      "kind": "daily",
+      "times": [
+        "02:30"
+      ]
+    }
+  },
+  "from": "2026-10-24",
+  "to": "2026-10-26",
+  "expected": [
+    "2026-10-24T02:30:00+02:00",
+    "2026-10-25T02:30:00+02:00",
+    "2026-10-26T02:30:00+01:00"
+  ]
+}

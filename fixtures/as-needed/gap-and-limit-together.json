@@ -1,0 +1,19 @@
+{
+  "description": "Hem ara hem sınır varsa geç olanı geçerli",
+  "rule": {
+    "kind": "asNeeded",
+    "minHoursBetween": 6,
+    "maxPerDay": 2
+  },
+  "takenAt": [
+    "2026-12-01T08:00:00+03:00",
+    "2026-12-01T15:00:00+03:00"
+  ],
+  "now": "2026-12-01T16:00:00+03:00",
+  "expected": {
+    "lastTakenAt": "2026-12-01T15:00:00+03:00",
+    "nextAllowedAt": "2026-12-02T08:00:00+03:00",
+    "takenInLast24Hours": 2,
+    "canTakeNow": false
+  }
+}

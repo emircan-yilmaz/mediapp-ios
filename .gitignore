@@ -1,0 +1,7 @@
+xcuserdata/
+DerivedData/
+build/
+.DS_Store
+
+# Working notes, kept local
+docs/

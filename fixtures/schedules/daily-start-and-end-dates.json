@@ -1,0 +1,20 @@
+{
+  "description": "Başlangıç ve bitiş tarihi sorgu aralığını daraltır (ikisi de dahil)",
+  "timeZone": "Europe/Istanbul",
+  "schedule": {
+    "startDate": "2026-12-03",
+    "endDate": "2026-12-04",
+    "rule": {
+      "kind": "daily",
+      "times": [
+        "09:00"
+      ]
+    }
+  },
+  "from": "2026-12-01",
+  "to": "2026-12-06",
+  "expected": [
+    "2026-12-03T09:00:00+03:00",
+    "2026-12-04T09:00:00+03:00"
+  ]
+}

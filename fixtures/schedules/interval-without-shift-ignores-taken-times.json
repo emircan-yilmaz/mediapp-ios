@@ -1,0 +1,28 @@
+{
+  "description": "shiftOnLateDose kapalıysa plan kaymaz",
+  "timeZone": "Europe/Istanbul",
+  "schedule": {
+    "startDate": "2026-12-01",
+    "endDate": null,
+    "rule": {
+      "kind": "interval",
+      "everyHours": 12,
+      "firstDoseAt": "08:00",
+      "shiftOnLateDose": false
+    }
+  },
+  "from": "2026-12-01",
+  "to": "2026-12-02",
+  "taken": [
+    {
+      "scheduledFor": "2026-12-01T08:00:00+03:00",
+      "takenAt": "2026-12-01T10:00:00+03:00"
+    }
+  ],
+  "expected": [
+    "2026-12-01T08:00:00+03:00",
+    "2026-12-01T20:00:00+03:00",
+    "2026-12-02T08:00:00+03:00",
+    "2026-12-02T20:00:00+03:00"
+  ]
+}

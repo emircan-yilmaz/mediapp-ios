@@ -1,0 +1,18 @@
+{
+  "description": "Tam 24 saat önceki doz artık sayılmaz",
+  "rule": {
+    "kind": "asNeeded",
+    "minHoursBetween": 1,
+    "maxPerDay": 1
+  },
+  "takenAt": [
+    "2026-12-01T08:00:00+03:00"
+  ],
+  "now": "2026-12-02T08:00:00+03:00",
+  "expected": {
+    "lastTakenAt": "2026-12-01T08:00:00+03:00",
+    "nextAllowedAt": null,
+    "takenInLast24Hours": 0,
+    "canTakeNow": true
+  }
+}

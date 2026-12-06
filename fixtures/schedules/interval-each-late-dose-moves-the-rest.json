@@ -1,0 +1,32 @@
+{
+  "description": "Her geç doz kendinden sonrakileri kaydırır",
+  "timeZone": "Europe/Istanbul",
+  "schedule": {
+    "startDate": "2026-12-01",
+    "endDate": null,
+    "rule": {
+      "kind": "interval",
+      "everyHours": 12,
+      "firstDoseAt": "08:00",
+      "shiftOnLateDose": true
+    }
+  },
+  "from": "2026-12-01",
+  "to": "2026-12-02",
+  "taken": [
+    {
+      "scheduledFor": "2026-12-01T08:00:00+03:00",
+      "takenAt": "2026-12-01T10:00:00+03:00"
+    },
+    {
+      "scheduledFor": "2026-12-01T22:00:00+03:00",
+      "takenAt": "2026-12-01T23:30:00+03:00"
+    }
+  ],
+  "expected": [
+    "2026-12-01T08:00:00+03:00",
+    "2026-12-01T22:00:00+03:00",
+    "2026-12-02T11:30:00+03:00",
+    "2026-12-02T23:30:00+03:00"
+  ]
+}

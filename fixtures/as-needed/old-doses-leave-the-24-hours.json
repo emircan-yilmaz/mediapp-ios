@@ -1,0 +1,21 @@
+{
+  "description": "24 saatten eski doz sayılmaz",
+  "rule": {
+    "kind": "asNeeded",
+    "minHoursBetween": 4,
+    "maxPerDay": 4
+  },
+  "takenAt": [
+    "2026-12-01T00:30:00+03:00",
+    "2026-12-01T05:00:00+03:00",
+    "2026-12-01T09:30:00+03:00",
+    "2026-12-01T14:00:00+03:00"
+  ],
+  "now": "2026-12-02T01:00:00+03:00",
+  "expected": {
+    "lastTakenAt": "2026-12-01T14:00:00+03:00",
+    "nextAllowedAt": null,
+    "takenInLast24Hours": 3,
+    "canTakeNow": true
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "description": "8 saatte bir, günde 2 doz: gece dozu planlanmaz",
+  "timeZone": "Europe/Istanbul",
+  "schedule": {
+    "startDate": "2026-12-01",
+    "endDate": null,
+    "rule": {
+      "kind": "interval",
+      "everyHours": 8,
+      "firstDoseAt": "12:00",
+      "shiftOnLateDose": false,
+      "maxDosesPerDay": 2
+    }
+  },
+  "from": "2026-12-01",
+  "to": "2026-12-02",
+  "expected": [
+    "2026-12-01T12:00:00+03:00",
+    "2026-12-01T20:00:00+03:00",
+    "2026-12-02T12:00:00+03:00",
+    "2026-12-02T20:00:00+03:00"
+  ]
+}

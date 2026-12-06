@@ -1,0 +1,16 @@
+{
+  "description": "Hiç alınmamış ilaç hemen alınabilir",
+  "rule": {
+    "kind": "asNeeded",
+    "minHoursBetween": 6,
+    "maxPerDay": 4
+  },
+  "takenAt": [],
+  "now": "2026-12-01T16:00:00+03:00",
+  "expected": {
+    "lastTakenAt": null,
+    "nextAllowedAt": null,
+    "takenInLast24Hours": 0,
+    "canTakeNow": true
+  }
+}

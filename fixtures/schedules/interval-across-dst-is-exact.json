@@ -1,0 +1,22 @@
+{
+  "description": "Saat aralığı gerçek geçen süredir; yaz saatinde saat bir ileri kayar",
+  "timeZone": "Europe/Berlin",
+  "schedule": {
+    "startDate": "2026-03-28",
+    "endDate": null,
+    "rule": {
+      "kind": "interval",
+      "everyHours": 12,
+      "firstDoseAt": "08:00",
+      "shiftOnLateDose": false
+    }
+  },
+  "from": "2026-03-28",
+  "to": "2026-03-29",
+  "expected": [
+    "2026-03-28T08:00:00+01:00",
+    "2026-03-28T20:00:00+01:00",
+    "2026-03-29T09:00:00+02:00",
+    "2026-03-29T21:00:00+02:00"
+  ]
+}

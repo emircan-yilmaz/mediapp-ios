@@ -1,0 +1,20 @@
+{
+  "description": "12 saatte bir; sorgu başlangıçtan günler sonra",
+  "timeZone": "Europe/Istanbul",
+  "schedule": {
+    "startDate": "2026-12-01",
+    "endDate": null,
+    "rule": {
+      "kind": "interval",
+      "everyHours": 12,
+      "firstDoseAt": "08:00",
+      "shiftOnLateDose": false
+    }
+  },
+  "from": "2026-12-05",
+  "to": "2026-12-05",
+  "expected": [
+    "2026-12-05T08:00:00+03:00",
+    "2026-12-05T20:00:00+03:00"
+  ]
+}

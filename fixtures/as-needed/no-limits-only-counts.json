@@ -1,0 +1,17 @@
+{
+  "description": "Sınır girilmemiş: yalnızca son doz ve son 24 saatteki sayı, 'alabilirsin' denmez",
+  "rule": {
+    "kind": "asNeeded"
+  },
+  "takenAt": [
+    "2026-12-01T08:00:00+03:00",
+    "2026-12-01T13:20:00+03:00"
+  ],
+  "now": "2026-12-01T16:00:00+03:00",
+  "expected": {
+    "lastTakenAt": "2026-12-01T13:20:00+03:00",
+    "nextAllowedAt": null,
+    "takenInLast24Hours": 2,
+    "canTakeNow": null
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "description": "Aradaki süre dolunca yeniden alınabilir",
+  "rule": {
+    "kind": "asNeeded",
+    "minHoursBetween": 6,
+    "maxPerDay": 4
+  },
+  "takenAt": [
+    "2026-12-01T08:00:00+03:00",
+    "2026-12-01T13:20:00+03:00"
+  ],
+  "now": "2026-12-01T19:30:00+03:00",
+  "expected": {
+    "lastTakenAt": "2026-12-01T13:20:00+03:00",
+    "nextAllowedAt": null,
+    "takenInLast24Hours": 2,
+    "canTakeNow": true
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "description": "8 saatte bir, ilk doz 07:00; doz gece yarısını geçer",
+  "timeZone": "Europe/Istanbul",
+  "schedule": {
+    "startDate": "2026-12-01",
+    "endDate": null,
+    "rule": {
+      "kind": "interval",
+      "everyHours": 8,
+      "firstDoseAt": "07:00",
+      "shiftOnLateDose": true
+    }
+  },
+  "from": "2026-12-01",
+  "to": "2026-12-02",
+  "expected": [
+    "2026-12-01T07:00:00+03:00",
+    "2026-12-01T15:00:00+03:00",
+    "2026-12-01T23:00:00+03:00",
+    "2026-12-02T07:00:00+03:00",
+    "2026-12-02T15:00:00+03:00",
+    "2026-12-02T23:00:00+03:00"
+  ]
+}
