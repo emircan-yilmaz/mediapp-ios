@@ -11,6 +11,13 @@ nonisolated extension LocalDate {
     var display: String {
         startOfDay(in: .gmt).formatted(dayFormat)
     }
+
+    /// "Aralık 2026": the month this day is in.
+    var monthDisplay: String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = turkish
+        return "\(calendar.standaloneMonthSymbols[month - 1]) \(year)"
+    }
 }
 
 /// "Pazartesi", or "Pzt" when `short`. 1 is Monday, as in the schedule rules.

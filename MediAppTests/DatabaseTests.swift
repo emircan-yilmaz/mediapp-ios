@@ -53,6 +53,35 @@ struct DatabaseTests {
         }
     }
 
+    @Test func aDoseEventComesBackAsWrittenAndADoseIsAnsweredOnce() throws {
+        let database = try AppDatabase(DatabaseQueue())
+        let medication = medication()
+        let schedule = schedule(of: medication.id)
+        let event = DoseEvent(
+            id: newId(), profileId: medication.profileId, medicationId: medication.id, scheduleId: schedule.id,
+            scheduledFor: now, action: .taken, occurredAt: now + 420, source: .app, createdAt: now + 420
+        )
+        try database.queue.write { db in
+            try medication.insert(db)
+            try schedule.insert(db)
+            try event.insert(db)
+        }
+
+        try database.queue.read { db in
+            #expect(try DoseEvent.fetchOne(db, key: event.id) == event)
+            // The API's names, as for the medication's form.
+            let row = try #require(try Row.fetchOne(db, sql: "SELECT action, source FROM dose_events"))
+            #expect(row["action"] == "taken")
+            #expect(row["source"] == "app")
+        }
+        // A button tapped twice must not answer the same dose twice.
+        var again = event
+        again.id = newId()
+        #expect(throws: DatabaseError.self) {
+            try database.queue.write { try again.insert($0) }
+        }
+    }
+
     @Test func idsAreVersion7WithTheTimeFirst() throws {
         let id = newId()
         #expect(UUID(uuidString: id) != nil)

@@ -6,7 +6,7 @@ Built with Swift and SwiftUI. The phone keeps its data in SQLite through GRDB.
 
 ## Where it stands
 
-Just started. The Android app is further along, and this one follows it in the same order:
+The Android app is further along, and this one follows it in the same order:
 
 - The four tabs: Today, Calendar, Medications and Profile
 - The theme: warm beige with a dusty rose accent, in light and dark, with a setting to follow the phone or pick one
@@ -14,8 +14,13 @@ Just started. The Android app is further along, and this one follows it in the s
 - The schedule engine: the dose times each kind of schedule plans, and where a medication taken when needed stands (last dose, the earliest next one, doses in the last 24 hours)
 - The phone's tables for medications and their schedules, with the same fields as the backend's
 - The Medications tab: the list, and a form to add a medication or change it, with every kind of schedule
+- Archiving and deleting a medication, with an undo bar after archiving from the list
+- Schedule versions: changing the time or dose ends the current schedule the day before the chosen day and starts a new one on it, so past days keep the plan they had
+- The phone's table for dose events (taken, skipped), with the same fields as the backend's
+- The Today tab: today's planned doses with their state
+- The calendar: a month view with a mark for each day, the chosen day's planned and off-plan doses, and as-needed medications with their next allowed time and a Taken button
 
-Archiving and deleting a medication come next, then keeping past days on their old plan when a schedule changes, then the Today and Calendar tabs, and reminders.
+Reminders come next, with AlarmKit.
 
 The app is meant to work fully without an account. Reminders are set on the phone so they fire without a connection; the backend is there for backup, syncing between devices and, later on, sharing with family.
 
@@ -39,10 +44,11 @@ The app runs on iPhone with iOS 26 and newer.
 
 | Path | What's in it |
 | --- | --- |
-| `MediApp/` | The app, by feature (`Medications`, `Profile`, ...) |
+| `MediApp/` | The app, by feature (`Today`, `Calendar`, `Medications`, `Profile`) |
 | `MediApp/Data/` | The database: tables, migrations and ids |
+| `MediApp/Doses/` | Dose events, and the planned doses of a day with their state |
 | `MediApp/Scheduling/` | The schedule engine: rules, planned dose times, medications taken when needed |
-| `MediApp/UI/` | The appearance setting and the type scale |
+| `MediApp/UI/` | The appearance setting, the type scale and shared views such as the dose card |
 | `MediApp/Assets.xcassets/` | Colors, each with a light and a dark value, and icons |
 | `MediApp/Fonts/` | Figtree |
 | `MediAppTests/` | Tests; the engine runs against every file in `fixtures/`, the database in memory |

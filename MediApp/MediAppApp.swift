@@ -71,6 +71,12 @@ private struct Home: View {
                 Tab(t.title, image: t.icon(selected: t == tab), value: t) {
                     VStack(alignment: .leading, spacing: 24) {
                         Text(t.title).font(.figtree(.title, .semibold))
+                        if t == .today {
+                            TodayScreen(database: database)
+                        }
+                        if t == .calendar {
+                            CalendarScreen(database: database)
+                        }
                         if t == .medications {
                             MedicationsScreen(database: database, profileId: profileId)
                         }

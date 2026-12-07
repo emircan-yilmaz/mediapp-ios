@@ -54,6 +54,25 @@ nonisolated struct AppDatabase {
                 t.column("deletedAt", .datetime)
             }
         }
+        migrator.registerMigration("v2") { db in
+            try db.create(table: "dose_events") { t in
+                t.primaryKey("id", .text)
+                t.column("profileId", .text).notNull()
+                t.column("medicationId", .text).notNull().indexed().references("medications")
+                t.column("scheduleId", .text).references("schedules")
+                t.column("scheduledFor", .datetime)
+                t.column("action", .text).notNull()
+                t.column("occurredAt", .datetime).notNull()
+                t.column("previousEventId", .text)
+                t.column("recordedByUserId", .text)
+                t.column("source", .text).notNull()
+                t.column("createdAt", .datetime).notNull()
+            }
+            // shortcut: one event per planned dose, so a button tapped twice is saved once; when undo and corrections
+            // arrive, more than one event can name the same dose and this index must change. An index, unlike a table
+            // constraint, can then be dropped without rebuilding the table.
+            try db.create(indexOn: "dose_events", columns: ["scheduleId", "scheduledFor"], options: .unique)
+        }
         return migrator
     }
 }
