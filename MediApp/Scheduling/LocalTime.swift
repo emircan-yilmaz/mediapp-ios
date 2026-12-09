@@ -1,6 +1,5 @@
 import Foundation
 
-/// A time of day, like 08:00, with no date and no time zone. Schedule rules use hours and minutes only.
 nonisolated struct LocalTime: Hashable, Comparable {
     let hour: Int
     let minute: Int
@@ -11,7 +10,6 @@ nonisolated struct LocalTime: Hashable, Comparable {
 }
 
 nonisolated extension LocalTime {
-    /// The clock time of `date` in `zone`.
     init(_ date: Date, in zone: TimeZone) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
@@ -20,7 +18,6 @@ nonisolated extension LocalTime {
     }
 }
 
-/// "08:00", the form schedule rules use in JSON.
 nonisolated extension LocalTime: Codable, CustomStringConvertible {
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()

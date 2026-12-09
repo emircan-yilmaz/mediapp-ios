@@ -1,11 +1,7 @@
 import Foundation
 
 nonisolated extension ScheduleRule {
-    /// Planned dose times from `from` to `to` (inclusive days in `zone`), in time order. The backend's counterpart is
-    /// MediApp.Scheduling/Occurrences.cs; both pass the same fixtures.
-    ///
-    /// `takenAt` maps a planned dose's instant to when it was actually taken. Only interval rules with
-    /// `shiftOnLateDose` use it: a dose taken late or early moves every dose after it.
+    // takenAt maps a planned instant to when it was taken. Only shifting interval rules use it.
     func occurrences(
         startDate: LocalDate,
         endDate: LocalDate?,
@@ -25,7 +21,6 @@ nonisolated extension ScheduleRule {
         case .weekly(let rule):
             return atTimes(days.filter { rule.weekdays.contains($0.isoWeekday) }, rule.times, zone)
         case .everyNDays(let rule):
-            // Counted from the schedule's start, not from the first day asked about.
             return atTimes(days.filter { startDate.days(to: $0) % rule.n == 0 }, rule.times, zone)
         case .interval(let rule):
             return every(rule, startDate: startDate, days: days, zone: zone, takenAt: takenAt)
@@ -37,7 +32,7 @@ nonisolated extension ScheduleRule {
     private func atTimes(_ days: [LocalDate], _ times: [LocalTime], _ zone: TimeZone) -> [Date] {
         let sorted = times.sorted()
         return days.flatMap { day in
-            // Around a daylight saving gap two clock times can land on the same instant: count that dose once.
+            // Two times in a DST gap can land on the same instant.
             var seen = Set<Date>()
             return sorted.map { day.at($0, in: zone) }.filter { seen.insert($0).inserted }
         }
@@ -50,13 +45,12 @@ nonisolated extension ScheduleRule {
         zone: TimeZone,
         takenAt: [Date: Date]
     ) -> [Date] {
-        // Real elapsed time: across a daylight saving change the clock time of the doses moves by an hour.
+        // Real elapsed time, so across DST the clock times move by an hour.
         let step = TimeInterval(rule.everyHours * 3600)
         let windowStart = days.first!.startOfDay(in: zone)
         let windowEnd = days.last!.adding(days: 1).startOfDay(in: zone)
 
-        // A daily limit restarts the plan at firstDoseAt every day, so one day cannot move the next. The day before the
-        // window is planned too, because its last doses can fall after midnight.
+        // A daily limit restarts at firstDoseAt each day. The day before can spill past midnight.
         if let maxDoses = rule.maxDosesPerDay {
             let dayBefore = days.first!.adding(days: -1)
             return ((dayBefore >= startDate ? [dayBefore] : []) + days).flatMap { day in
@@ -69,19 +63,17 @@ nonisolated extension ScheduleRule {
 
         let start = startDate.at(rule.firstDoseAt, in: zone)
         if rule.shiftOnLateDose && !takenAt.isEmpty {
-            // Each dose taken late or early sets the time of the next one, so the plan is walked from the first dose.
             var result: [Date] = []
             var at = start
             while at < windowEnd {
                 if at >= windowStart { result.append(at) }
                 let next = (takenAt[at] ?? at) + step
-                // A dose taken more than a whole interval early would move the plan backwards: ignore it.
+                // Taken over an interval early would move the plan backwards, so ignore it.
                 at = next > at ? next : at + step
             }
             return result
         }
 
-        // Nothing moves the plan, so jump straight to the first dose inside the window.
         let skipped = max(0, (windowStart.timeIntervalSince(start) / step).rounded(.up))
         return Array(stride(from: start + skipped * step, to: windowEnd, by: step))
     }

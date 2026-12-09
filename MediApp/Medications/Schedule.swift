@@ -1,7 +1,6 @@
 import Foundation
 import GRDB
 
-/// Mirrors the backend's schedules table. The rule is stored as JSON in the same form as in fixtures/.
 nonisolated struct Schedule: Codable, Equatable, FetchableRecord, PersistableRecord {
     static let databaseTableName = "schedules"
 

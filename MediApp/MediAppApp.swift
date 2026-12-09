@@ -5,11 +5,9 @@ import SwiftUI
 
 @main
 struct MediAppApp: App {
-    /// A single connection for every screen, open as long as the app runs.
     private let database: AppDatabase
 
-    /// The person whose medications are kept on this phone. Made once on first use, before any account exists;
-    /// signing up later will have to move the rows to the profile the backend creates.
+    // Local profile until sign-up, which will have to move its rows to the backend's profile.
     private let profileId: String = {
         if let id = UserDefaults.standard.string(forKey: "profileId") { return id }
         let id = newId()
@@ -18,7 +16,6 @@ struct MediAppApp: App {
     }()
 
     init() {
-        // Registering every bundled font here saves listing each file in Info.plist.
         for url in Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? [] {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
@@ -29,7 +26,6 @@ struct MediAppApp: App {
     var body: some Scene {
         WindowGroup {
             Home(database: database, profileId: profileId)
-                // The app's text is Turkish only, so the pickers' months and clocks are too.
                 .environment(\.locale, Locale(identifier: "tr"))
         }
     }
@@ -47,7 +43,6 @@ private enum HomeTab: CaseIterable {
         }
     }
 
-    /// Filled when selected, bold outline otherwise.
     func icon(selected: Bool) -> String {
         let name = switch self {
         case .today: "house"
@@ -59,7 +54,6 @@ private enum HomeTab: CaseIterable {
     }
 }
 
-/// The four tabs. Switching is a single state value; tabs are not screens stacked on each other.
 private struct Home: View {
     let database: AppDatabase
     let profileId: String
@@ -98,7 +92,6 @@ private struct Home: View {
         .font(.figtree(.body))
         .preferredColorScheme(themeMode.colorScheme)
         .task {
-            // Every change to medications, schedules or answers sets the alarms again, wherever it is made.
             do {
                 for try await _ in database.doseTables() {
                     syncAlarms(database)
@@ -108,14 +101,14 @@ private struct Home: View {
             }
         }
         .task {
-            // While the app is in front the system shows a ringing alarm nowhere, so the app shows it itself.
+            // iOS shows no ringing alarm while the app is in front.
             for await alarms in AlarmManager.shared.alarmUpdates {
                 let alerting = alarms.first { $0.state == .alerting }
                 ringingWindow.show(alerting, database: database, colorScheme: themeMode.colorScheme)
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            // Alarms that rang while the app was away make room for the next ones, and the time zone may have changed.
+            // Rung alarms free up slots, and the time zone may have changed.
             if phase == .active { syncAlarms(database) }
         }
     }

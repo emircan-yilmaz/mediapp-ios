@@ -149,7 +149,7 @@ struct AsNeededMedicationsTests {
         #expect(cards(medication("m", "Parol", archived: true)) == 0)
         #expect(cards(medication("m", "Parol"), start: day(3)) == 0)
         #expect(cards(medication("m", "Parol"), end: day(1)) == 0)
-        // The first and last days of a schedule are in use.
+        // Start and end days are inclusive.
         #expect(cards(medication("m", "Parol"), start: day(2), end: day(2)) == 1)
     }
 
@@ -178,7 +178,6 @@ struct AsNeededMedicationsTests {
     }
 }
 
-/// Which alarms are set (Android's DosesTest).
 struct DoseAlarmsTests {
     @Test func dosesDueAtTheSameMomentRingAsOneAlarm() {
         var beloc = medication("b", "Beloc")
@@ -199,7 +198,7 @@ struct DoseAlarmsTests {
         let alarms = doseAlarms(
             medications: [medication("m", "Beloc")],
             schedules: [daily("m", of: "m", hours: [8, 12, 20])],
-            // The 12:00 dose was answered early.
+            // 12:00 answered early, at 09:00.
             events: [event("m", for: at(2, 12), .taken, at(2, 9))],
             now: at(2, 9), zone: zone
         )
@@ -307,7 +306,6 @@ struct DoseAlarmsTests {
         ))
 
         try database.answer(alarm.doses, .taken, source: .notification)
-        // "Aldım" on the alarm and in the app at once, then a later answer: the first one stays.
         try database.answer(alarm.doses, .taken, source: .app)
         try database.answer(Array(alarm.doses.prefix(1)), .skipped, source: .app)
 
@@ -350,7 +348,6 @@ private func daily(_ id: String, of medicationId: String, hours: [Int]) -> Sched
     schedule(id, of: medicationId, .daily(.init(times: hours.map { LocalTime(hour: $0, minute: 0) })))
 }
 
-/// Every 12 hours from 08:00, moving after a late dose.
 private func twiceADay(_ id: String, of medicationId: String) -> Schedule {
     let rule = ScheduleRule.Interval(
         everyHours: 12, firstDoseAt: LocalTime(hour: 8, minute: 0), shiftOnLateDose: true, maxDosesPerDay: nil

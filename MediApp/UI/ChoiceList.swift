@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Options where exactly one is chosen, one per row.
 struct ChoiceList<Option: Hashable>: View {
     let options: [Option]
     @Binding var selected: Option
@@ -10,7 +9,6 @@ struct ChoiceList<Option: Hashable>: View {
         VStack(spacing: 0) {
             ForEach(options, id: \.self) { option in
                 if option != options.first { Divider() }
-                // The whole row is the touch target, so nobody has to aim for the check mark.
                 Button { selected = option } label: {
                     HStack {
                         Text(label(option))

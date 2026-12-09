@@ -16,7 +16,6 @@ struct DatabaseTests {
         try database.queue.read { db in
             #expect(try Medication.fetchOne(db, key: medication.id) == medication)
             #expect(try Schedule.fetchOne(db, key: schedule.id) == schedule)
-            // The day is plain text and the rule the same JSON as the API's, as on the other platforms.
             let row = try #require(try Row.fetchOne(db, sql: "SELECT startDate, rule FROM schedules"))
             #expect(row["startDate"] == "2026-12-01")
             let rule: String? = row["rule"]
@@ -69,12 +68,10 @@ struct DatabaseTests {
 
         try database.queue.read { db in
             #expect(try DoseEvent.fetchOne(db, key: event.id) == event)
-            // The API's names, as for the medication's form.
             let row = try #require(try Row.fetchOne(db, sql: "SELECT action, source FROM dose_events"))
             #expect(row["action"] == "taken")
             #expect(row["source"] == "app")
         }
-        // A button tapped twice must not answer the same dose twice.
         var again = event
         again.id = newId()
         #expect(throws: DatabaseError.self) {
@@ -93,7 +90,7 @@ struct DatabaseTests {
     }
 }
 
-// Whole seconds: the database keeps instants to the millisecond.
+// Whole seconds, since the database drops anything below a millisecond.
 private let now = Date(timeIntervalSince1970: 1_796_000_000)
 
 private func medication() -> Medication {

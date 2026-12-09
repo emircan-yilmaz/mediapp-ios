@@ -1,19 +1,15 @@
 import GRDB
 import SwiftUI
 
-/// Adds a medication when `medicationId` is nil, edits it otherwise.
 struct MedicationEditScreen: View {
     let database: AppDatabase
     let profileId: String
     let medicationId: String?
     @Environment(\.dismiss) private var dismiss
     @State private var draft: MedicationDraft?
-    // The saved rows when editing; nil when adding.
     @State private var medication: Medication?
     @State private var schedule: Schedule?
-    // The version before `schedule`, whose end moves with `schedule`'s start.
     @State private var previous: Schedule?
-    // The medication's dose answers, which hold the days they were given on to the plan they were given under.
     @State private var events: [DoseEvent] = []
     @State private var showErrors = false
     @State private var busy = false
@@ -51,8 +47,6 @@ struct MedicationEditScreen: View {
                 }
                 if let medication {
                     ToolbarItem(placement: .primaryAction) {
-                        // Archiving keeps the form open: the note at the top shows what happened, the same menu
-                        // undoes it.
                         MedicationMenu(
                             medication: medication,
                             onArchiveChange: { archived in
@@ -72,26 +66,23 @@ struct MedicationEditScreen: View {
                 if draft != nil { saveBar(fixErrors: showErrors && !errors.isEmpty) }
             }
         }
-        // Swiping the form away would lose what was typed; "Vazgeç" is the way out.
         .interactiveDismissDisabled()
         .alert("Kaydedilemedi. Bir daha dene.", isPresented: $saveFailed) {}
         .alert("Yapılamadı. Bir daha dene.", isPresented: $actionFailed) {}
         .task { load() }
     }
 
-    /// Only a change to the rule or the dose starts a new version, and only when the plan has begun and its start
-    /// was not moved past today: such a start moves the whole plan, so "Başlangıç" stays on screen.
+    // A start moved past today moves the whole plan instead of starting a new version.
     private var versioning: Bool {
         guard let draft, let schedule else { return false }
         return schedule.startDate <= .today && draft.startDate <= .today && draft.planChanged(schedule)
     }
 
-    /// Today's doses of the edited schedule that were already answered, for example from the alarm.
     private var answeredToday: [LocalTime] {
         schedule.map { answeredTimes(of: $0, on: .today, events: events, zone: .current) } ?? []
     }
 
-    /// A day with an answer stays on the old plan, so the new one can begin tomorrow at the soonest.
+    // A day with an answer stays on the old plan.
     private var earliestChangeDate: LocalDate {
         .today.adding(days: answeredToday.isEmpty ? 0 : 1)
     }
@@ -137,7 +128,6 @@ struct MedicationEditScreen: View {
                 )
             }
             guard let m else { return dismiss() }
-            // Only the newest version is edited; older ones stay as history.
             let s = versions.first
             medication = m
             schedule = s
@@ -171,14 +161,11 @@ struct MedicationEditScreen: View {
             showErrors = true
             return
         }
-        // A second tap while the form closes must not save a new medication twice under two ids.
         busy = true
         let (m, schedules) = draft.rows(
             profileId: profileId, medication: medication, schedule: schedule, now: .now, previous: previous
         )
         do {
-            // One transaction, so a medication is never saved without its schedule, nor an old plan ended without
-            // the new one.
             try database.queue.write { db in
                 try m.upsert(db)
                 for s in schedules { try s.upsert(db) }
@@ -191,14 +178,12 @@ struct MedicationEditScreen: View {
     }
 }
 
-/// The form's fields. `errors` stays empty until the first tap on Save.
 private struct DraftForm: View {
     @Binding var draft: MedicationDraft
     let errors: Set<DraftError>
     let versioning: Bool
     let earliestChangeDate: LocalDate
     let answeredToday: [LocalTime]
-    /// The days "Başlangıç" can move to; see `startRange(of:previous:events:zone:)`.
     let startRange: (from: LocalDate?, through: LocalDate?)
     let hasPrevious: Bool
 
@@ -211,7 +196,6 @@ private struct DraftForm: View {
                     label: "Güç (isteğe bağlı)", text: $draft.strength, limit: 50, prompt: "Örneğin 500 mg"
                 )
                 ChipGrid(options: MedicationForm.allCases, isSelected: { draft.form == $0 }, label: \.label) { form in
-                    // The unit follows the form unless the user typed their own.
                     if draft.doseUnit.isEmpty || draft.doseUnit == draft.form.defaultUnit {
                         draft.doseUnit = form.defaultUnit
                     }
@@ -247,7 +231,7 @@ private struct DraftForm: View {
             )
             .textInputAutocapitalization(.sentences)
         }
-        // The pickers work on Dates. In UTC every day and clock time exists exactly once, so a pick never shifts.
+        // UTC has no DST gaps, so picks never shift.
         .environment(\.timeZone, .gmt)
     }
 
@@ -281,7 +265,6 @@ private struct DraftForm: View {
                 hint: "Boş bırakırsan dozlar geceye de sarkar.", error: error(.maxDosesPerDay), keyboard: .numberPad
             )
             intervalPreview
-            // A daily limit keeps the times fixed, so a late dose cannot move the plan.
             if draft.maxDosesPerDay.isEmpty {
                 Toggle(isOn: $draft.shiftOnLateDose) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -304,7 +287,6 @@ private struct DraftForm: View {
         }
     }
 
-    /// "Günlük dozlar: 12:00, 20:00, ertesi gün 04:00", so a dose that falls into the night is seen before saving.
     @ViewBuilder private var intervalPreview: some View {
         let pattern = draft.intervalPattern
         if !pattern.isEmpty {
@@ -316,7 +298,6 @@ private struct DraftForm: View {
         }
     }
 
-    /// Each time is a row: tap it to change it, or the cross to remove it.
     @ViewBuilder private var timeFields: some View {
         if !draft.times.isEmpty {
             VStack(spacing: 0) {
@@ -374,14 +355,12 @@ private struct DraftForm: View {
             if hasPrevious { Hint("Önceki plan bu tarihten bir gün önce biter.") }
         }
         let endMin = versioning ? draft.changeDate ?? draft.startDate : draft.startDate
-        // One row with or without an end, so the first tap opens the calendar. Not Binding($draft.endDate): that
-        // binding stops the app on nil.
+        // Not Binding($draft.endDate), it crashes when endDate turns nil.
         HStack(spacing: 0) {
             DayField(
                 label: "Bitiş", day: Binding(get: { draft.endDate ?? endMin }, set: { draft.endDate = $0 }),
                 from: endMin, text: draft.endDate == nil ? "Süresiz" : nil,
-                // The calendar opens on endMin, and tapping the day it opens on changes nothing; so that day
-                // becomes the end as the calendar opens.
+                // Graphical picker ignores a tap on the selected day, so set the end on open.
                 onOpen: { if draft.endDate == nil { draft.endDate = endMin } }
             )
             if draft.endDate != nil {
@@ -401,7 +380,7 @@ private struct DraftForm: View {
         errors.contains(error) ? error.message : nil
     }
 
-    // A read past the end gives a stand-in instead of failing: the row of a removed time can redraw once more.
+    // A removed time's row can redraw once more.
     private func timeAt(_ i: Int) -> Binding<LocalTime> {
         Binding(
             get: { draft.times.indices.contains(i) ? draft.times[i] : LocalTime(hour: 0, minute: 0) },
@@ -417,22 +396,20 @@ private func clock(_ time: Binding<LocalTime>) -> Binding<Date> {
     )
 }
 
-/// A day as a row: the whole row opens a calendar offering the days from `from` through `through`. The app writes
-/// the day itself, as in the list ("8 Ara 2026"); the system's compact picker switched to "8.12.2026" on its own.
+// Own row, the compact DatePicker switched to "8.12.2026" by itself.
 private struct DayField: View {
     let label: String
     @Binding var day: LocalDate
     var from: LocalDate?
     var through: LocalDate?
-    /// Shown in place of the day, such as "Süresiz" while no end is set.
     var text: String?
     var onOpen: () -> Void = {}
     @State private var picking = false
 
     var body: some View {
-        // The phone's own time zone, unlike the rest of the form, so the calendar marks the right day as today.
+        // Phone's zone, unlike the form's UTC, so the calendar marks the right today.
         let lower = from?.startOfDay(in: .current) ?? .distantPast
-        // Never below `lower`: a range whose ends cross would stop the app.
+        // A reversed range crashes.
         let upper = max(lower, through?.startOfDay(in: .current) ?? .distantFuture)
         let selection = Binding(get: { day.startOfDay(in: .current) }, set: { day = LocalDate($0, in: .current) })
         Button {
@@ -457,7 +434,6 @@ private struct DayField: View {
                 .padding(8)
                 .presentationCompactAdaptation(.popover)
         }
-        // One tap on a day is enough; the calendar closes by itself.
         .onChange(of: day) { picking = false }
     }
 }
@@ -486,8 +462,6 @@ private struct FormSection<Content: View>: View {
     }
 }
 
-/// A labelled text field. What is typed or pasted is cut to the backend's length limit and to the `allowed`
-/// characters.
 private struct TextInput: View {
     let label: String
     @Binding var text: String
@@ -524,13 +498,11 @@ private struct TextInput: View {
     }
 }
 
-/// Options as chips that wrap onto as many rows as they need.
 private struct ChipGrid<Option: Hashable>: View {
     let options: [Option]
     let isSelected: (Option) -> Bool
     let label: (Option) -> String
     let onTap: (Option) -> Void
-    // Wider chips when the phone's text size is larger, so fewer fit on a row and none is cut.
     @ScaledMetric private var chipWidth = 104.0
 
     var body: some View {

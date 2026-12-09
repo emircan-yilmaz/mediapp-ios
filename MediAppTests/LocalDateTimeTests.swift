@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MediApp
 
-/// Only the exact forms are read; Calendar would quietly roll a time like 24:00 over into the next day.
+// Calendar would quietly roll 24:00 into the next day.
 struct LocalDateTimeTests {
     @Test(arguments: ["8:00", "24:00", "12:60", "12:00:00", "12.00", ""])
     func malformedTimesAreRejected(_ text: String) {

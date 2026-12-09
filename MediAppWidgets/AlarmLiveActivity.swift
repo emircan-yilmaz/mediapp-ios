@@ -4,8 +4,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// A ringing alarm as a Live Activity: on the lock screen once the one-time full-screen alert is gone, and in the
-/// Dynamic Island while the phone is in use. Without it both are an empty shape, with no name and no way to stop.
+// Without it the lock screen and Dynamic Island show an empty alarm with no stop button.
 @main
 struct AlarmLiveActivity: Widget {
     var body: some WidgetConfiguration {
@@ -40,15 +39,12 @@ struct AlarmLiveActivity: Widget {
 
 private typealias AlarmContext = ActivityViewContext<AlarmAttributes<NoMetadata>>
 
-// The colors come from the app's asset catalog, which the extension shares, so they follow light and dark as the
-// app's do.
 private struct AlarmIcon: View {
     var body: some View {
         Image(systemName: "alarm.fill").foregroundStyle(Color(.accent))
     }
 }
 
-/// The medications due, as the app wrote them in the alarm's title.
 private struct AlarmTitle: View {
     let context: AlarmContext
 
@@ -62,8 +58,6 @@ private struct AlarmTitle: View {
     }
 }
 
-/// The full-screen alert's two buttons: "Aldım" records the doses as taken and stops the alarm, "Durdur" only stops
-/// it.
 private struct AlarmButtons: View {
     let context: AlarmContext
 

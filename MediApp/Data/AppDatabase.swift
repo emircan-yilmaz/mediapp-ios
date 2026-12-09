@@ -1,17 +1,14 @@
 import Foundation
 import GRDB
 
-/// The phone's own database. Tables mirror the backend's: the same fields, ids made on the device.
 nonisolated struct AppDatabase {
     let queue: DatabaseQueue
 
-    /// Brings the tables up to date before anything reads them.
     init(_ queue: DatabaseQueue) throws {
         try Self.migrator.migrate(queue)
         self.queue = queue
     }
 
-    /// The app's database file, in Application Support: the app's own files, which the user does not see.
     static func onDisk() throws -> AppDatabase {
         let folder = URL.applicationSupportDirectory
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -19,13 +16,10 @@ nonisolated struct AppDatabase {
         return try AppDatabase(DatabaseQueue(path: file.path(percentEncoded: false)))
     }
 
-    /// The app's database, opened once for the whole process. The screens and the alarm's buttons write through this
-    /// one connection, so every change reaches the screens. Nothing works without it, and failing to open it means a
-    /// broken install, not something to work around.
+    // One connection for the process; ValueObservation misses writes from other connections.
     static let shared = try! onDisk()
 
-    // Each migration runs once on a phone, in order. A migration that has shipped is never edited; a change is a
-    // new migration, so the rows already on the phone are kept.
+    // Never edit a shipped migration; add a new one.
     private static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1") { db in
@@ -73,19 +67,16 @@ nonisolated struct AppDatabase {
                 t.column("source", .text).notNull()
                 t.column("createdAt", .datetime).notNull()
             }
-            // shortcut: one event per planned dose, so a button tapped twice is saved once; when undo and corrections
-            // arrive, more than one event can name the same dose and this index must change. An index, unlike a table
-            // constraint, can then be dropped without rebuilding the table.
+            // shortcut: one event per dose; drop this index when undo and corrections arrive.
             try db.create(indexOn: "dose_events", columns: ["scheduleId", "scheduledFor"], options: .unique)
         }
         return migrator
     }
 }
 
-/// A UUIDv7 as lowercase text, like the ids made on Android: it starts with the time in milliseconds, so records can
-/// be created offline and ids made later sort later.
+// UUIDv7, time-ordered.
 nonisolated func newId() -> String {
-    // A random UUID already carries the standard variant bits; only the time and the version are written over it.
+    // Variant bits come from the random UUID.
     var bytes = UUID().uuid
     let milliseconds = UInt64(Date.now.timeIntervalSince1970 * 1000)
     withUnsafeMutableBytes(of: &bytes) { raw in

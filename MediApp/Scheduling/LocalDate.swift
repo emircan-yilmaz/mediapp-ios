@@ -1,7 +1,6 @@
 import Foundation
 
-/// A day on the calendar, like 2026-12-01, with no time of day and no time zone. Date cannot stand in for it: a Date is
-/// an instant, and the same instant falls on different days in different time zones.
+// Not Date, since one instant falls on different days in different time zones.
 nonisolated struct LocalDate: Hashable, Comparable {
     let year: Int
     let month: Int
@@ -13,7 +12,6 @@ nonisolated struct LocalDate: Hashable, Comparable {
 }
 
 nonisolated extension LocalDate {
-    /// The day `date` falls on in `zone`.
     init(_ date: Date, in zone: TimeZone) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
@@ -21,42 +19,36 @@ nonisolated extension LocalDate {
         self.init(year: parts.year!, month: parts.month!, day: parts.day!)
     }
 
-    /// Today on this phone.
     static var today: LocalDate {
         LocalDate(.now, in: .current)
     }
 
-    /// The day `days` later, or earlier when negative.
     func adding(days: Int) -> LocalDate {
         LocalDate(Self.utc.date(byAdding: .day, value: days, to: midnightUTC)!, in: .gmt)
     }
 
-    /// Whole days from this day to `other`; negative when `other` comes first.
     func days(to other: LocalDate) -> Int {
         Self.utc.dateComponents([.day], from: midnightUTC, to: other.midnightUTC).day!
     }
 
-    /// 1 is Monday and 7 is Sunday, as in the schedule rules. Calendar counts from 1 = Sunday.
+    // ISO, 1 is Monday. Calendar counts from 1 = Sunday.
     var isoWeekday: Int {
         (Self.utc.component(.weekday, from: midnightUTC) + 5) % 7 + 1
     }
 
-    /// The instant `time` happens on this day in `zone`. A time skipped by a daylight saving change moves forward by
-    /// the length of the gap (02:30 becomes 03:30), and a time that happens twice is taken the first time.
     func at(_ time: LocalTime, in zone: TimeZone) -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let parts = DateComponents(year: year, month: month, day: day, hour: time.hour, minute: time.minute)
-        // Foundation resolves skipped and repeated times this way on its own; the fixtures check that it still does.
+        // Foundation moves a DST-skipped time forward and takes a repeated one the first time.
         return calendar.date(from: parts)!
     }
 
-    /// The first instant of this day in `zone`.
     func startOfDay(in zone: TimeZone) -> Date {
         at(LocalTime(hour: 0, minute: 0), in: zone)
     }
 
-    // Day arithmetic happens at midnight UTC, where every day is exactly 24 hours long.
+    // Day math at midnight UTC, where every day is 24 hours.
     private static let utc: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
@@ -68,7 +60,6 @@ nonisolated extension LocalDate {
     }
 }
 
-/// "2026-12-01", the form the API and the fixtures use.
 nonisolated extension LocalDate: Codable, CustomStringConvertible {
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
@@ -79,7 +70,7 @@ nonisolated extension LocalDate: Codable, CustomStringConvertible {
               let year = Int(match.1), let month = Int(match.2), let day = Int(match.3)
         else { throw invalid }
         let date = LocalDate(year: year, month: month, day: day)
-        // Calendar rolls a day that does not exist (2026-02-30) over into the next month instead of failing.
+        // Calendar rolls 2026-02-30 into March instead of failing.
         guard LocalDate(date.midnightUTC, in: .gmt) == date else { throw invalid }
         self = date
     }

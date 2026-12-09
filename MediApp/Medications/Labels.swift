@@ -1,18 +1,15 @@
 import Foundation
 
-// The app's text is Turkish only, so dates and day names are too, whatever the phone's language is.
 nonisolated private let turkish = Locale(identifier: "tr")
 nonisolated private let dayFormat = Date.FormatStyle(
     date: .abbreviated, time: .omitted, locale: turkish, timeZone: .gmt
 )
 
 nonisolated extension LocalDate {
-    /// "1 Ara 2026".
     var display: String {
         startOfDay(in: .gmt).formatted(dayFormat)
     }
 
-    /// "Aralık 2026": the month this day is in.
     var monthDisplay: String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = turkish
@@ -20,7 +17,6 @@ nonisolated extension LocalDate {
     }
 }
 
-/// "Pazartesi", or "Pzt" when `short`. 1 is Monday, as in the schedule rules.
 nonisolated func weekdayName(_ isoWeekday: Int, short: Bool = false) -> String {
     var calendar = Calendar(identifier: .gregorian)
     calendar.locale = turkish
@@ -29,7 +25,6 @@ nonisolated func weekdayName(_ isoWeekday: Int, short: Bool = false) -> String {
 }
 
 nonisolated extension Schedule {
-    /// "1 tablet · Her gün · 08:00, 20:00".
     var summary: String {
         let times = { (times: [LocalTime]) in times.map(\.description).joined(separator: ", ") }
         let plan: String = switch rule {
@@ -74,7 +69,6 @@ nonisolated extension MedicationForm {
         }
     }
 
-    /// The list's icon. Tablet and capsule are both swallowed, but their shapes differ.
     var icon: String {
         switch self {
         case .tablet: "tablet_fill"

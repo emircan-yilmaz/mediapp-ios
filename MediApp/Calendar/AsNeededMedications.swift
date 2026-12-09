@@ -1,7 +1,6 @@
 import Foundation
 import GRDB
 
-/// A medication taken when needed, with the limits entered and where it stands at the moment asked about.
 nonisolated struct AsNeededMedication: Equatable, Identifiable {
     let medication: Medication
     let schedule: Schedule
@@ -13,8 +12,6 @@ nonisolated struct AsNeededMedication: Equatable, Identifiable {
     }
 }
 
-/// The medications taken when needed that are in use on `today`, with their state at `now`. Every dose of a
-/// medication counts towards its limits, planned or not, like the backend does. Archived medications are left out.
 nonisolated func asNeededMedications(
     today: LocalDate,
     medications: [Medication],
@@ -42,7 +39,6 @@ nonisolated func asNeededMedications(
 }
 
 nonisolated extension AppDatabase {
-    /// Records a dose of a medication taken when needed, taken now, and returns it. It is not tied to a planned time.
     func takeAsNeeded(_ item: AsNeededMedication) throws -> DoseEvent {
         let now = Date.now
         let event = DoseEvent(

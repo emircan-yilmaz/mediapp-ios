@@ -1,14 +1,12 @@
 import GRDB
 import SwiftUI
 
-/// The planned doses of today and what was answered to each.
 struct TodayScreen: View {
     let database: AppDatabase
-    // nil until the first query runs, so the doses do not show as unmarked first.
     @State private var tables: DoseTables?
 
     var body: some View {
-        // Past and upcoming change with the clock, not only with the tables; every half minute is close enough.
+        // Statuses also change with the clock. 30 s is close enough.
         TimelineView(.periodic(from: .now, by: 30)) { context in
             if let tables {
                 let zone = TimeZone.current

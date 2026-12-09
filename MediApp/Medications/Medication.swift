@@ -1,7 +1,6 @@
 import Foundation
 import GRDB
 
-/// Mirrors the backend's medications table. Deleted rows are only marked, never removed.
 nonisolated struct Medication: Codable, Equatable, Identifiable, FetchableRecord, PersistableRecord {
     static let databaseTableName = "medications"
 
@@ -21,7 +20,7 @@ nonisolated struct Medication: Codable, Equatable, Identifiable, FetchableRecord
     var deletedAt: Date?
 }
 
-/// Stored with the API's names ("tablet").
+// Raw values are the API's names, don't rename.
 nonisolated enum MedicationForm: String, Codable, CaseIterable {
     case tablet, capsule, syrup, drops, spray, inhaler, injection, cream, patch, suppository, other
 }

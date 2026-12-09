@@ -2,17 +2,13 @@ import AlarmKit
 import GRDB
 import SwiftUI
 
-/// The medications on this phone, and the way to add one.
 struct MedicationsScreen: View {
     let database: AppDatabase
     let profileId: String
-    // nil while the first query runs, so the empty message does not flash before the list.
     @State private var medications: [Medication]?
     @State private var schedules: [String: Schedule] = [:]
     @State private var openForm: FormTarget?
     @State private var showArchive = false
-    // The last archive change, offered for undo at the bottom for a while: the card moves out of sight, so say where
-    // it went and let a stray tap be taken back.
     @State private var lastArchiveChange: Medication?
     @State private var failed = false
     @State private var alarmPermission = AlarmManager.shared.authorizationState
@@ -20,14 +16,13 @@ struct MedicationsScreen: View {
     var body: some View {
         let active = medications?.filter { $0.archivedAt == nil } ?? []
         let archived = medications?.filter { $0.archivedAt != nil } ?? []
-        // The permission is asked for only once there is a dose to remind.
         let reminded = active.contains { medication in
             guard let schedule = schedules[medication.id] else { return false }
             if case .asNeeded = schedule.rule { return false }
             return true
         }
         ScrollView {
-            // Not lazy: a lazy stack reused a card moved into the archive with its old menu, still offering "archive".
+            // Not lazy. A lazy stack reused an archived card with its old menu.
             VStack(alignment: .leading, spacing: 8) {
                 if reminded && alarmPermission != .authorized {
                     AlarmPermissionCard(permission: $alarmPermission, database: database)
@@ -76,13 +71,11 @@ struct MedicationsScreen: View {
             MedicationEditScreen(database: database, profileId: profileId, medicationId: target.medicationId)
         }
         .task {
-            // The permission can also be given or taken back in Settings while the app is away.
             for await state in AlarmManager.shared.authorizationUpdates {
                 alarmPermission = state
             }
         }
         .task {
-            // A new value comes with every change to the tables, wherever it is made.
             let observation = ValueObservation.tracking { db in
                 (
                     try Medication
@@ -95,7 +88,6 @@ struct MedicationsScreen: View {
             do {
                 for try await (rows, plans) in observation.values(in: database.queue) {
                     medications = rows
-                    // The newest version of each medication's schedule.
                     schedules = Dictionary(plans.map { ($0.medicationId, $0) }) { a, b in
                         a.startDate >= b.startDate ? a : b
                     }
@@ -111,7 +103,7 @@ struct MedicationsScreen: View {
             MedicationCard(medication: medication, schedule: schedules[medication.id])
         }
         .buttonStyle(.plain)
-        // Over the card rather than inside its button, so a tap on it opens the menu and not the form.
+        // Outside the button, or a tap on the menu opens the form.
         .overlay(alignment: .topTrailing) {
             MedicationMenu(
                 medication: medication,
@@ -159,7 +151,6 @@ struct MedicationsScreen: View {
     }
 }
 
-/// Which medication the form opens; nil adds a new one.
 private struct FormTarget: Identifiable {
     let medicationId: String?
 
@@ -182,7 +173,7 @@ private struct MedicationCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text([medication.name, medication.strength].compactMap(\.self).joined(separator: " "))
                     .font(.figtree(.headline, .semibold))
-                    // Room for the menu button laid over the card's corner; the lines below get the full width.
+                    // Room for the menu button over the corner.
                     .padding(.trailing, 32)
                 if let schedule {
                     Text(schedule.summary)

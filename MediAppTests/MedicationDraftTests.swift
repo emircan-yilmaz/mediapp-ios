@@ -88,7 +88,6 @@ struct MedicationDraftTests {
         let schedule = try #require(schedules.first)
         #expect(schedules.count == 1)
         #expect(schedule.medicationId == medication.id)
-        // Saving the reopened draft over the same rows must change nothing.
         let reopened = opened(medication, schedule)
         let saved = reopened.rows(profileId: "profile", medication: medication, schedule: schedule, now: now)
         #expect(saved == (medication, [schedule]))
@@ -105,7 +104,6 @@ struct MedicationDraftTests {
         expected.name = "Parol 500"
         expected.updatedAt = later
         #expect(edited == expected)
-        // Only the medication changed; its schedule is left untouched.
         #expect(schedules == [schedule])
     }
 
@@ -273,7 +271,6 @@ struct MedicationDraftTests {
         }
         .rows(profileId: "profile", medication: medication, schedule: started, now: later)
 
-        // No day before the new start keeps a plan, so nothing is left for an old version.
         var expected = started
         expected.startDate = today.adding(days: 1)
         expected.doseAmount = 2
@@ -288,7 +285,7 @@ struct MedicationDraftTests {
                 == [.changeDate]
         )
         #expect(draft().errors(versioning: true, earliestChangeDate: today) == [.changeDate])
-        // Without a new version the date is not used, so it is not checked.
+        // Not versioning, so changeDate isn't checked.
         #expect(draft { $0.changeDate = today.adding(days: -1) }.errors(earliestChangeDate: today).isEmpty)
     }
 
@@ -297,7 +294,7 @@ struct MedicationDraftTests {
         let opened = MedicationDraft(medication: medication, schedule: started, today: today, answeredToday: true)
 
         #expect(opened.changeDate == today.adding(days: 1))
-        // A new time waits for tomorrow too: today's 08:00 was answered, so today gets no 20:00 dose.
+        // Today's 08:00 was answered, so the new 20:00 waits for tomorrow.
         let (_, schedules) = changed(opened) { $0.times = [LocalTime(hour: 20, minute: 0)] }
             .rows(profileId: "profile", medication: medication, schedule: started, now: later)
         #expect(schedules.map(\.endDate) == [today, nil])
@@ -329,7 +326,6 @@ private func changed(_ draft: MedicationDraft, _ change: (inout MedicationDraft)
     return draft
 }
 
-/// The rows of a saved medication whose only schedule started `days` days before today.
 private func saved(startedDaysAgo days: Int = 0) -> (Medication, Schedule) {
     let (medication, schedules) = draft().rows(profileId: "profile", medication: nil, schedule: nil, now: now)
     var schedule = schedules[0]

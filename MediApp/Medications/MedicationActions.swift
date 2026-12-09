@@ -2,7 +2,6 @@ import GRDB
 import SwiftUI
 
 nonisolated extension AppDatabase {
-    /// Archives the medication or brings it back, and returns the saved row.
     func setArchived(_ medication: Medication, _ archived: Bool) throws -> Medication {
         var saved = medication
         saved.updatedAt = .now
@@ -11,7 +10,7 @@ nonisolated extension AppDatabase {
         return saved
     }
 
-    /// Only marks the medication and its schedules as deleted, like the backend does, so sync can tell other devices.
+    // Soft delete so sync can pass it to other devices.
     func delete(_ medication: Medication) throws {
         let now = Date.now
         try queue.write { db in
@@ -26,8 +25,6 @@ nonisolated extension AppDatabase {
     }
 }
 
-/// The ••• button with "archive" and "delete", on the list's cards and in the form's top bar. Rare actions, so they
-/// sit behind one button with written labels instead of taking room on every card.
 struct MedicationMenu: View {
     let medication: Medication
     let onArchiveChange: (Bool) -> Void

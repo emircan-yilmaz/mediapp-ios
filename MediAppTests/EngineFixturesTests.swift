@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import MediApp
 
-/// The engine against the fixtures shared with the backend and Android, one test case per file.
 struct EngineFixturesTests {
     @Test func fixturesAreFound() {
         #expect(fixtureNames("schedules").count == 22)
@@ -21,7 +20,7 @@ struct EngineFixturesTests {
             to: c.to,
             takenAt: Dictionary(uniqueKeysWithValues: (c.taken ?? []).map { ($0.scheduledFor, $0.takenAt) })
         )
-        // Compared as local time and offset, so a failure reads like the file.
+        // Local time and offset, so a failure reads like the fixture.
         let local = { (dates: [Date]) in dates.map { $0.formatted(Date.ISO8601FormatStyle(timeZone: zone)) } }
         #expect(local(actual) == local(c.expected))
     }
@@ -43,7 +42,6 @@ struct EngineFixturesTests {
         #expect(rule.status(at: c.now, takenAt: c.takenAt) == expected)
     }
 
-    /// Writing a rule gives back the JSON it was read from, field for field: a limit left out stays out.
     @Test(arguments: ["schedules", "as-needed"].flatMap { folder in fixtureNames(folder).map { (folder, $0) } })
     func ruleSurvivesARoundTrip(folder: String, name: String) throws {
         let root = try #require(JSONSerialization.jsonObject(with: fixtureData(folder, name)) as? [String: Any])
@@ -57,8 +55,7 @@ struct EngineFixturesTests {
     }
 }
 
-// shortcut: the fixtures are read from the repository, which only the simulator can reach (it reads the Mac's files);
-// copy them into the test bundle if the tests ever run on a device.
+// shortcut: fixtures are read from the repo, which only the simulator can reach; bundle them for devices.
 private let fixturesFolder = URL(filePath: #filePath)
     .deletingLastPathComponent()
     .deletingLastPathComponent()

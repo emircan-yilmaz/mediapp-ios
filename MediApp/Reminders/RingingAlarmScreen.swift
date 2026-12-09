@@ -3,12 +3,9 @@ import GRDB
 import SwiftUI
 import UIKit
 
-/// A ringing alarm, shown by the app itself: while the app is in front the system shows nothing of it, and tapping
-/// the alarm in the Dynamic Island opens the app.
 struct RingingAlarmScreen: View {
     let alarm: Alarm
     let database: AppDatabase
-    // nil until the first query runs, so the title does not show as a placeholder first.
     @State private var tables: DoseTables?
     @State private var failed = false
 
@@ -45,7 +42,7 @@ struct RingingAlarmScreen: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             Button {
-                // It may have been stopped elsewhere a moment ago; then there is nothing left to stop.
+                // May already be stopped elsewhere.
                 try? AlarmManager.shared.stop(id: alarm.id)
             } label: {
                 Text("Durdur")
@@ -71,7 +68,6 @@ struct RingingAlarmScreen: View {
         }
     }
 
-    /// The medications due, as the alarm shows them.
     private var title: String? {
         guard let tables else { return nil }
         guard case .fixed(let at) = alarm.schedule,
@@ -84,13 +80,12 @@ struct RingingAlarmScreen: View {
     }
 }
 
-/// Shows the ringing alarm's page in a window of its own, above the app's. Presented from the app's screens instead,
-/// it would first close a sheet open on them, and what was typed in a form there would be lost.
+// Own window. Presenting over the app would close an open sheet and lose what was typed.
 final class RingingAlarmWindow {
     private var window: UIWindow?
     private var alarmId: Alarm.ID?
 
-    /// Shows `alarm`'s page, or takes the page away when nil.
+    // nil hides it.
     func show(_ alarm: Alarm?, database: AppDatabase, colorScheme: ColorScheme?) {
         guard alarm?.id != alarmId else { return }
         window?.isHidden = true
@@ -102,7 +97,6 @@ final class RingingAlarmWindow {
         window.rootViewController = UIHostingController(
             rootView: RingingAlarmScreen(alarm: alarm, database: database).preferredColorScheme(colorScheme)
         )
-        // VoiceOver reads only this window while it is up, as it would a page covering the app.
         window.accessibilityViewIsModal = true
         window.makeKeyAndVisible()
         self.window = window

@@ -31,9 +31,9 @@ struct ScheduleHistoryTests {
         let previous = schedule("prev", startingOn: 1)
         let current = schedule("cur", startingOn: 3)
 
-        // Moving later would give the current version's answered first day to the previous plan.
+        // Later would hand the answered day 3 to the previous plan.
         #expect(startRange(of: current, previous: previous, events: [event(current, 3, 8)], zone: zone).through == day(3))
-        // Moving earlier would take an answered day from the previous plan.
+        // Earlier would take the answered day 2 from the previous plan.
         #expect(startRange(of: current, previous: previous, events: [event(previous, 2, 8)], zone: zone).from == day(3))
     }
 
@@ -66,7 +66,6 @@ private func schedule(_ id: String, startingOn start: Int) -> Schedule {
     )
 }
 
-/// The answer to `schedule`'s dose planned on day `d` at `hour`, given at that hour or at `answeredAt`.
 private func event(
     _ schedule: Schedule, _ d: Int, _ hour: Int, _ action: DoseAction = .taken, answeredAt: Int? = nil
 ) -> DoseEvent {

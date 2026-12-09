@@ -1,7 +1,5 @@
 import Foundation
 
-/// When a medication is taken. The JSON form ("kind" plus the fields below) is the same as in the API and in
-/// fixtures/; the backend's counterpart is MediApp.Scheduling/ScheduleRule.cs.
 nonisolated enum ScheduleRule: Hashable {
     case daily(Daily)
     case weekly(Weekly)
@@ -9,26 +7,21 @@ nonisolated enum ScheduleRule: Hashable {
     case interval(Interval)
     case asNeeded(AsNeeded)
 
-    /// Every day at the same times.
     struct Daily: Hashable, Codable {
         var times: [LocalTime]
     }
 
-    /// On the given weekdays at the same times. Weekdays are ISO numbers: 1 is Monday, 7 is Sunday.
+    // ISO weekdays, 1 is Monday.
     struct Weekly: Hashable, Codable {
         var weekdays: [Int]
         var times: [LocalTime]
     }
 
-    /// Every n days, counted from the schedule's start date.
     struct EveryNDays: Hashable, Codable {
         var n: Int
         var times: [LocalTime]
     }
 
-    /// "Every x hours", counted in real elapsed time. When `maxDosesPerDay` is set, the plan starts again at
-    /// `firstDoseAt` every day and stops after that many doses, so the night dose can be left out. A daily limit fixes
-    /// the times, so it cannot be combined with `shiftOnLateDose`.
     struct Interval: Hashable, Codable {
         var everyHours: Int
         var firstDoseAt: LocalTime
@@ -36,7 +29,7 @@ nonisolated enum ScheduleRule: Hashable {
         var maxDosesPerDay: Int?
     }
 
-    /// Taken when needed. A limit left out is not written to JSON and is not applied.
+    // A nil limit is left out of the JSON and not applied.
     struct AsNeeded: Hashable, Codable {
         var minHoursBetween: Int?
         var maxPerDay: Int?
@@ -48,7 +41,6 @@ nonisolated extension ScheduleRule: Codable {
         case kind
     }
 
-    // The fields sit next to "kind" in the same JSON object, so each case reads them from the same decoder.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         switch try container.decode(String.self, forKey: .kind) {

@@ -1,11 +1,8 @@
 import SwiftUI
 
-// Colors are in Assets.xcassets, each with a light and a dark value; Color(.background) picks the one in use.
-
 enum ThemeMode: String, CaseIterable {
     case system, light, dark
 
-    /// nil follows the phone's setting.
     var colorScheme: ColorScheme? {
         switch self {
         case .system: nil
@@ -16,9 +13,8 @@ enum ThemeMode: String, CaseIterable {
 }
 
 extension Font {
-    /// Figtree at the size of a system text style, so it grows with the phone's text size setting.
     static func figtree(_ style: TextStyle, _ weight: Weight = .regular) -> Font {
-        // The default sizes of the system styles, before the text size setting scales them.
+        // System text style sizes at the default text size.
         let size: CGFloat = switch style {
         case .largeTitle: 34
         case .title: 28
