@@ -19,9 +19,10 @@ The Android app is further along, and this one follows it in the same order:
 - The phone's table for dose events (taken, skipped), with the same fields as the backend's
 - The Today tab: today's planned doses with their state
 - The calendar: a month view with a mark for each day, the chosen day's planned and off-plan doses, and as-needed medications with their next allowed time and a Taken button
-- Reminders with AlarmKit, so they ring through silent mode and Focus: an alarm for each of the next 30 moments with a dose due, titled with the medication's name, a Live Activity with a Stop button on the lock screen and in the Dynamic Island, and a full-screen page in the app for an alarm that rings while it is open
+- Reminders with AlarmKit, so they ring through silent mode and Focus: an alarm for each of the next 30 moments with a dose due, titled with the medication's name, a Live Activity with Stop and Taken buttons on the lock screen and in the Dynamic Island, and a full-screen page in the app for an alarm that rings while it is open
+- Answering an alarm with Taken, on the alarm itself too: it records the doses as taken and stops the alarm without opening the app
 
-Answering a reminder (Taken, Snooze, Skip) comes next.
+Snooze and Skip come next.
 
 The app is meant to work fully without an account. Reminders are set on the phone so they fire without a connection; the backend is there for backup, syncing between devices and, later on, sharing with family.
 

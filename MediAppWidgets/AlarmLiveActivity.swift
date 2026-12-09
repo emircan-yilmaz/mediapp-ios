@@ -10,9 +10,9 @@ import WidgetKit
 struct AlarmLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<NoMetadata>.self) { context in
-            HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
                 AlarmTitle(context: context)
-                StopButton(context: context)
+                AlarmButtons(context: context)
             }
             .padding(16)
         } dynamicIsland: { context in
@@ -20,7 +20,7 @@ struct AlarmLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 12) {
                         AlarmTitle(context: context)
-                        StopButton(context: context)
+                        AlarmButtons(context: context)
                     }
                 }
             } compactLeading: {
@@ -62,14 +62,23 @@ private struct AlarmTitle: View {
     }
 }
 
-private struct StopButton: View {
+/// The full-screen alert's two buttons: "Aldım" records the doses as taken and stops the alarm, "Durdur" only stops
+/// it.
+private struct AlarmButtons: View {
     let context: AlarmContext
 
     var body: some View {
-        Button(intent: StopAlarmIntent(alarmID: context.state.alarmID)) {
-            Label("Durdur", systemImage: "stop.fill").font(.headline).foregroundStyle(Color(.onAccent))
+        HStack(spacing: 12) {
+            Button(intent: StopAlarmIntent(alarmID: context.state.alarmID)) {
+                Label("Durdur", systemImage: "stop.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            Button(intent: TakeDosesIntent(alarmID: context.state.alarmID)) {
+                Label("Aldım", systemImage: "checkmark").foregroundStyle(Color(.onAccent)).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
         }
-        .buttonStyle(.borderedProminent)
+        .font(.headline)
         .controlSize(.large)
         .tint(Color(.accent))
     }

@@ -23,8 +23,7 @@ struct MediAppApp: App {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
         assert(UIFont(name: "Figtree-SemiBold", size: 17) != nil, "Figtree is not in the app bundle")
-        // Nothing works without it, and failing to open it means a broken install, not something to work around.
-        database = try! AppDatabase.onDisk()
+        database = .shared
     }
 
     var body: some Scene {

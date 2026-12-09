@@ -74,9 +74,10 @@ struct MedicationEditScreen: View {
 
     /// Only a change to the rule or the dose starts a new version, and only when the plan has begun and its start
     /// was not moved past today: such a start moves the whole plan, so "Başlangıç" stays on screen.
-    // shortcut: no dose is recorded on iOS yet, so a change can start today and a version's start can move freely
-    // after the previous one's; once the Today tab records doses, add Android's limits (an answer today moves the
-    // change to tomorrow, a start cannot move over a day with an answer).
+    // shortcut: a change can start today and a version's start can move freely after the previous one's, though the
+    // alarm now records doses; a dose answered on such a day stays on the old version and shows as unanswered. Add
+    // Android's limits next (an answer today moves the change to tomorrow, a start cannot move over a day with an
+    // answer).
     private var versioning: Bool {
         guard let draft, let schedule else { return false }
         return schedule.startDate <= .today && draft.startDate <= .today && draft.planChanged(schedule)

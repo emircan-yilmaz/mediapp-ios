@@ -19,6 +19,11 @@ nonisolated struct AppDatabase {
         return try AppDatabase(DatabaseQueue(path: file.path(percentEncoded: false)))
     }
 
+    /// The app's database, opened once for the whole process. The screens and the alarm's buttons write through this
+    /// one connection, so every change reaches the screens. Nothing works without it, and failing to open it means a
+    /// broken install, not something to work around.
+    static let shared = try! onDisk()
+
     // Each migration runs once on a phone, in order. A migration that has shipped is never edited; a change is a
     // new migration, so the rows already on the phone are kept.
     private static var migrator: DatabaseMigrator {

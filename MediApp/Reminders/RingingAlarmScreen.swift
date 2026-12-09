@@ -10,6 +10,7 @@ struct RingingAlarmScreen: View {
     let database: AppDatabase
     // nil until the first query runs, so the title does not show as a placeholder first.
     @State private var tables: DoseTables?
+    @State private var failed = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -28,21 +29,37 @@ struct RingingAlarmScreen: View {
             }
             Spacer()
             Button {
-                // It may have been stopped elsewhere a moment ago; then there is nothing left to stop.
-                try? AlarmManager.shared.stop(id: alarm.id)
+                Task {
+                    do {
+                        try await takeAlarmDoses(alarm.id, database: database, source: .app)
+                    } catch {
+                        failed = true
+                    }
+                }
             } label: {
-                Text("Durdur")
+                Text("Aldım")
                     .font(.figtree(.headline, .semibold))
                     .foregroundStyle(Color(.onAccent))
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            Button {
+                // It may have been stopped elsewhere a moment ago; then there is nothing left to stop.
+                try? AlarmManager.shared.stop(id: alarm.id)
+            } label: {
+                Text("Durdur")
+                    .font(.figtree(.headline, .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(Color(.text))
         .background(Color(.background))
+        .alert("Yapılamadı. Bir daha dene.", isPresented: $failed) {}
         .task {
             do {
                 for try await value in database.doseTables() {

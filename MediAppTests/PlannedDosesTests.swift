@@ -293,6 +293,32 @@ struct DoseAlarmsTests {
             event("b", for: at(2, 8), .taken, at(2, 7, 50)), event("c", for: at(2, 8), .skipped, at(2, 7, 55)),
         ]) == nil)
     }
+
+    @Test func anAnswerIsSavedOncePerDoseAndTheFirstOneStays() throws {
+        let database = try AppDatabase(DatabaseQueue())
+        let medications = [medication("b", "Beloc"), medication("c", "Coraspin")]
+        let schedules = [daily("b", of: "b", hours: [8]), daily("c", of: "c", hours: [8])]
+        try database.queue.write { db in
+            for row in medications { try row.insert(db) }
+            for row in schedules { try row.insert(db) }
+        }
+        let alarm = try #require(doseAlarm(
+            ringingAt: at(2, 8), medications: medications, schedules: schedules, events: [], zone: zone
+        ))
+
+        try database.answer(alarm.doses, .taken, source: .notification)
+        // "Aldım" on the alarm and in the app at once, then a later answer: the first one stays.
+        try database.answer(alarm.doses, .taken, source: .app)
+        try database.answer(Array(alarm.doses.prefix(1)), .skipped, source: .app)
+
+        let saved = try database.queue.read { try DoseEvent.fetchAll($0) }
+        #expect(saved.count == 2)
+        #expect(Set(saved.compactMap(\.scheduleId)) == ["b", "c"])
+        #expect(Set(saved.map(\.medicationId)) == ["b", "c"])
+        #expect(saved.allSatisfy {
+            $0.scheduledFor == at(2, 8) && $0.action == .taken && $0.source == .notification && $0.profileId == "p"
+        })
+    }
 }
 
 private let zone = TimeZone(identifier: "Europe/Istanbul")!

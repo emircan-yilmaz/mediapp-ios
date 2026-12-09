@@ -22,13 +22,16 @@ nonisolated struct DoseAlarm: Equatable {
     /// Made from everything the alarm shows and stands for, so an alarm already set keeps its id, and a change gets
     /// a new one that replaces it.
     var id: UUID {
-        let content = [at.timeIntervalSince1970.description, title] + doses.map(\.dose.schedule.id)
+        let content = [alarmVersion, at.timeIntervalSince1970.description, title] + doses.map(\.dose.schedule.id)
         let hash = Array(SHA256.hash(data: Data(content.joined(separator: "\n").utf8)))
         var uuid = UUID().uuid
         withUnsafeMutableBytes(of: &uuid) { $0.copyBytes(from: hash[..<16]) }
         return UUID(uuid: uuid)
     }
 }
+
+// Part of every alarm's id. Raised when the alarms' buttons or look change, so the alarms set before are replaced too.
+nonisolated private let alarmVersion = "2"
 
 // shortcut: AlarmKit's limit is not documented; others run about a hundred alarms, so 30 is kept well below it.
 // Raise it if alarms run out for people who take many doses a day and rarely open the app.
@@ -76,10 +79,12 @@ nonisolated func doseAlarm(
 
 /// Sets an alarm for each of the next moments with a dose and removes the alarms no longer needed. Runs when the app
 /// starts or comes back, after every change to the tables and when the permission is given, so the screens that
-/// change medications need not know about alarms. AlarmKit rings them while the app is closed.
-func syncAlarms(_ database: AppDatabase) {
+/// change medications need not know about alarms. AlarmKit rings them while the app is closed. Returns the sync for
+/// the alarm's buttons to wait for, as the app may be in the background only until they finish.
+@discardableResult
+func syncAlarms(_ database: AppDatabase) -> Task<Void, Never> {
     let previous = lastSync
-    lastSync = Task {
+    let sync = Task {
         await previous?.value
         do {
             try await setAlarms(database)
@@ -87,6 +92,8 @@ func syncAlarms(_ database: AppDatabase) {
             assertionFailure("The alarms could not be set: \(error)")
         }
     }
+    lastSync = sync
+    return sync
 }
 
 // Each sync waits for the one before it, so two never set or cancel the same alarm at once.
@@ -113,15 +120,41 @@ private func setAlarms(_ database: AppDatabase) async throws {
         let alert = AlarmPresentation.Alert(
             title: LocalizedStringResource(stringLiteral: alarm.title),
             // iOS 26.1 and later draw their own stop button and ignore this one.
-            stopButton: AlarmButton(text: "Durdur", textColor: .white, systemImageName: "stop.circle")
+            stopButton: AlarmButton(text: "Durdur", textColor: .white, systemImageName: "stop.circle"),
+            // The system fills it with the tint, which the alert, always dark, draws in its dark value.
+            secondaryButton: AlarmButton(
+                text: "Aldım", textColor: Color(.onAccent), systemImageName: "checkmark.circle"
+            ),
+            // The button runs TakeDosesIntent instead of AlarmKit's own snooze.
+            secondaryButtonBehavior: .custom
         )
         let attributes = AlarmAttributes<NoMetadata>(
             presentation: AlarmPresentation(alert: alert), tintColor: Color(.accent)
         )
         _ = try await manager.schedule(
-            id: alarm.id, configuration: .alarm(schedule: .fixed(alarm.at), attributes: attributes)
+            id: alarm.id,
+            configuration: .alarm(
+                schedule: .fixed(alarm.at), attributes: attributes, secondaryIntent: TakeDosesIntent(alarmID: alarm.id)
+            )
         )
     }
+}
+
+/// The alarm's "Aldım", on its full-screen alert, its card and the app's page alike: records the ringing alarm's doses
+/// as taken, stops it and sets the alarms again, since a dose taken late moves an interval's next ones.
+func takeAlarmDoses(_ id: Alarm.ID, database: AppDatabase, source: DoseEventSource) async throws {
+    let manager = AlarmManager.shared
+    if let alarm = try manager.alarms.first(where: { $0.id == id }), case .fixed(let at) = alarm.schedule {
+        let tables = try await database.queue.read(DoseTables.fetch)
+        let ringing = doseAlarm(
+            ringingAt: at, medications: tables.medications, schedules: tables.schedules, events: tables.events,
+            zone: .current
+        )
+        try database.answer(ringing?.doses ?? [], .taken, source: source)
+    }
+    // It may have been stopped elsewhere a moment ago; then there is nothing left to stop.
+    try? manager.stop(id: id)
+    await syncAlarms(database).value
 }
 
 /// Asks for the alarm permission. Shown on the medications screen while there is a dose to remind and no permission.

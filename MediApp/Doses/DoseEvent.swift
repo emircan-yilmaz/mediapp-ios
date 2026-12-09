@@ -54,4 +54,20 @@ nonisolated extension AppDatabase {
     func doseTables() -> AsyncValueObservation<DoseTables> {
         ValueObservation.tracking(DoseTables.fetch).values(in: queue)
     }
+
+    /// Records `action` for each of `doses`, answered now. A dose answered already keeps its first answer, so a button
+    /// pressed twice, or on the alarm and in the app at once, is saved once.
+    func answer(_ doses: [PlannedDose], _ action: DoseAction, source: DoseEventSource) throws {
+        let now = Date.now
+        try queue.write { db in
+            for planned in doses {
+                try DoseEvent(
+                    id: newId(), profileId: planned.medication.profileId, medicationId: planned.medication.id,
+                    scheduleId: planned.dose.schedule.id, scheduledFor: planned.dose.at, action: action,
+                    occurredAt: now, source: source, createdAt: now
+                )
+                .insert(db, onConflict: .ignore)
+            }
+        }
+    }
 }
