@@ -1,3 +1,4 @@
+import AlarmKit
 import GRDB
 import SwiftUI
 
@@ -14,13 +15,23 @@ struct MedicationsScreen: View {
     // it went and let a stray tap be taken back.
     @State private var lastArchiveChange: Medication?
     @State private var failed = false
+    @State private var alarmPermission = AlarmManager.shared.authorizationState
 
     var body: some View {
         let active = medications?.filter { $0.archivedAt == nil } ?? []
         let archived = medications?.filter { $0.archivedAt != nil } ?? []
+        // The permission is asked for only once there is a dose to remind.
+        let reminded = active.contains { medication in
+            guard let schedule = schedules[medication.id] else { return false }
+            if case .asNeeded = schedule.rule { return false }
+            return true
+        }
         ScrollView {
             // Not lazy: a lazy stack reused a card moved into the archive with its old menu, still offering "archive".
             VStack(alignment: .leading, spacing: 8) {
+                if reminded && alarmPermission != .authorized {
+                    AlarmPermissionCard(permission: $alarmPermission, database: database)
+                }
                 if medications != nil && active.isEmpty {
                     Text("Henüz ilaç eklenmedi.")
                     Text("Eklediğin ilaçlar burada listelenir.")
@@ -63,6 +74,12 @@ struct MedicationsScreen: View {
         .alert("Yapılamadı. Bir daha dene.", isPresented: $failed) {}
         .sheet(item: $openForm) { target in
             MedicationEditScreen(database: database, profileId: profileId, medicationId: target.medicationId)
+        }
+        .task {
+            // The permission can also be given or taken back in Settings while the app is away.
+            for await state in AlarmManager.shared.authorizationUpdates {
+                alarmPermission = state
+            }
         }
         .task {
             // A new value comes with every change to the tables, wherever it is made.

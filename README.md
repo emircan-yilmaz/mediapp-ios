@@ -19,8 +19,9 @@ The Android app is further along, and this one follows it in the same order:
 - The phone's table for dose events (taken, skipped), with the same fields as the backend's
 - The Today tab: today's planned doses with their state
 - The calendar: a month view with a mark for each day, the chosen day's planned and off-plan doses, and as-needed medications with their next allowed time and a Taken button
+- Reminders with AlarmKit, so they ring through silent mode and Focus: an alarm for each of the next 30 moments with a dose due, titled with the medication's name, a Live Activity with a Stop button on the lock screen and in the Dynamic Island, and a full-screen page in the app for an alarm that rings while it is open
 
-Reminders come next, with AlarmKit.
+Answering a reminder (Taken, Snooze, Skip) comes next.
 
 The app is meant to work fully without an account. Reminders are set on the phone so they fire without a connection; the backend is there for backup, syncing between devices and, later on, sharing with family.
 
@@ -48,9 +49,11 @@ The app runs on iPhone with iOS 26 and newer.
 | `MediApp/Data/` | The database: tables, migrations and ids |
 | `MediApp/Doses/` | Dose events, and the planned doses of a day with their state |
 | `MediApp/Scheduling/` | The schedule engine: rules, planned dose times, medications taken when needed |
+| `MediApp/Reminders/` | The alarms: which to set, and keeping AlarmKit's list in step with the doses |
 | `MediApp/UI/` | The appearance setting, the type scale and shared views such as the dose card |
 | `MediApp/Assets.xcassets/` | Colors, each with a light and a dark value, and icons |
 | `MediApp/Fonts/` | Figtree |
+| `MediAppWidgets/` | The widget extension: a ringing alarm's Live Activity on the lock screen and in the Dynamic Island |
 | `MediAppTests/` | Tests; the engine runs against every file in `fixtures/`, the database in memory |
 | `fixtures/` | Shared test cases for the schedule engines |
 | `licenses/` | Licenses for the bundled font and icons |

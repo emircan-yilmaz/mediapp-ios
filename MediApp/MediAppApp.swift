@@ -1,4 +1,6 @@
+import AlarmKit
 import CoreText
+import GRDB
 import SwiftUI
 
 @main
@@ -64,6 +66,8 @@ private struct Home: View {
     let profileId: String
     @AppStorage("themeMode") private var themeMode = ThemeMode.system
     @State private var tab = HomeTab.today
+    @State private var ringingWindow = RingingAlarmWindow()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $tab) {
@@ -94,5 +98,26 @@ private struct Home: View {
         }
         .font(.figtree(.body))
         .preferredColorScheme(themeMode.colorScheme)
+        .task {
+            // Every change to medications, schedules or answers sets the alarms again, wherever it is made.
+            do {
+                for try await _ in database.doseTables() {
+                    syncAlarms(database)
+                }
+            } catch {
+                assertionFailure("The doses for the alarms could not be read: \(error)")
+            }
+        }
+        .task {
+            // While the app is in front the system shows a ringing alarm nowhere, so the app shows it itself.
+            for await alarms in AlarmManager.shared.alarmUpdates {
+                let alerting = alarms.first { $0.state == .alerting }
+                ringingWindow.show(alerting, database: database, colorScheme: themeMode.colorScheme)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Alarms that rang while the app was away make room for the next ones, and the time zone may have changed.
+            if phase == .active { syncAlarms(database) }
+        }
     }
 }

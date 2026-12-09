@@ -178,6 +178,123 @@ struct AsNeededMedicationsTests {
     }
 }
 
+/// Which alarms are set (Android's DosesTest).
+struct DoseAlarmsTests {
+    @Test func dosesDueAtTheSameMomentRingAsOneAlarm() {
+        var beloc = medication("b", "Beloc")
+        beloc.strength = "50 mg"
+        let alarms = doseAlarms(
+            medications: [beloc, medication("c", "Coraspin")],
+            schedules: [daily("b", of: "b", hours: [8, 20]), daily("c", of: "c", hours: [8])],
+            events: [],
+            now: at(2, 7), zone: zone
+        )
+
+        #expect(alarms.prefix(3).map(\.at) == [at(2, 8), at(2, 20), at(3, 8)])
+        #expect(alarms[0].title == "Beloc 50 mg, Coraspin")
+        #expect(alarms[1].title == "Beloc 50 mg · 1 tablet")
+    }
+
+    @Test func pastAndAnsweredDosesGetNoAlarm() {
+        let alarms = doseAlarms(
+            medications: [medication("m", "Beloc")],
+            schedules: [daily("m", of: "m", hours: [8, 12, 20])],
+            // The 12:00 dose was answered early.
+            events: [event("m", for: at(2, 12), .taken, at(2, 9))],
+            now: at(2, 9), zone: zone
+        )
+
+        #expect(alarms.prefix(2).map(\.at) == [at(2, 20), at(3, 8)])
+    }
+
+    @Test func archivedMedicationsAndThoseTakenWhenNeededGetNoAlarm() {
+        let alarms = doseAlarms(
+            medications: [medication("a", "Eski ilaç", archived: true), medication("p", "Parol")],
+            schedules: [daily("a", of: "a", hours: [8]), schedule("p", of: "p", .asNeeded(.init()))],
+            events: [],
+            now: at(2, 7), zone: zone
+        )
+
+        #expect(alarms.isEmpty)
+    }
+
+    @Test func atMostThirtyAlarmsAreSetTheEarliestFirst() {
+        let hourly = ScheduleRule.Interval(
+            everyHours: 1, firstDoseAt: LocalTime(hour: 0, minute: 0), shiftOnLateDose: false, maxDosesPerDay: nil
+        )
+        let alarms = doseAlarms(
+            medications: [medication("m", "Antibiyotik")],
+            schedules: [schedule("m", of: "m", .interval(hourly))],
+            events: [],
+            now: at(2, 7, 30), zone: zone
+        )
+
+        #expect(alarms.count == 30)
+        #expect(alarms.first?.at == at(2, 8))
+        #expect(alarms.last?.at == at(3, 13))
+    }
+
+    @Test func anIntervalDoseTakenLateMovesTheNextAlarm() {
+        let alarms = doseAlarms(
+            medications: [medication("m", "Antibiyotik")],
+            schedules: [twiceADay("i", of: "m")],
+            events: [event("i", for: at(2, 8), .taken, at(2, 8, 30))],
+            now: at(2, 9), zone: zone
+        )
+
+        #expect(alarms.first?.at == at(2, 20, 30))
+    }
+
+    @Test func theNextDoseIsFoundEvenAYearAway() {
+        let yearly = schedule("y", of: "m", .everyNDays(.init(n: 365, times: [LocalTime(hour: 10, minute: 0)])))
+        let alarms = doseAlarms(
+            medications: [medication("m", "Aşı")], schedules: [yearly], events: [], now: at(2, 11), zone: zone
+        )
+
+        #expect(alarms.map(\.at) == [
+            LocalDate(year: 2027, month: 12, day: 2).at(LocalTime(hour: 10, minute: 0), in: zone),
+        ])
+    }
+
+    @Test func anAlarmKeepsItsIdUntilWhatItShowsChanges() {
+        func alarm(name: String = "Beloc", hour: Int = 8) -> DoseAlarm? {
+            doseAlarms(
+                medications: [medication("m", name)], schedules: [daily("m", of: "m", hours: [hour])], events: [],
+                now: at(2, 7), zone: zone
+            ).first
+        }
+
+        #expect(alarm()?.id == alarm()?.id)
+        #expect(alarm(name: "Coraspin")?.id != alarm()?.id)
+        #expect(alarm(hour: 9)?.id != alarm()?.id)
+    }
+
+    @Test func aRingingAlarmIsTheOneThatWasSet() {
+        let medications = [medication("b", "Beloc"), medication("c", "Coraspin")]
+        let schedules = [daily("b", of: "b", hours: [8, 20]), daily("c", of: "c", hours: [8])]
+        let set = doseAlarms(medications: medications, schedules: schedules, events: [], now: at(2, 7), zone: zone)
+        let ringing = doseAlarm(
+            ringingAt: at(2, 8), medications: medications, schedules: schedules, events: [], zone: zone
+        )
+
+        #expect(ringing == set.first)
+        #expect(ringing?.id == set.first?.id)
+    }
+
+    @Test func aRingingAlarmLeavesOutWhatWasAnswered() {
+        let medications = [medication("b", "Beloc"), medication("c", "Coraspin")]
+        let schedules = [daily("b", of: "b", hours: [8]), daily("c", of: "c", hours: [8])]
+        func ringing(_ events: [DoseEvent]) -> DoseAlarm? {
+            doseAlarm(ringingAt: at(2, 8), medications: medications, schedules: schedules, events: events, zone: zone)
+        }
+
+        #expect(ringing([event("b", for: at(2, 8), .taken, at(2, 7, 50))])?.title == "Coraspin · 1 tablet")
+        #expect(ringing([
+            event("b", for: at(2, 8), .taken, at(2, 7, 50)), event("c", for: at(2, 8), .skipped, at(2, 7, 55)),
+        ]) == nil)
+    }
+}
+
 private let zone = TimeZone(identifier: "Europe/Istanbul")!
 private let epoch = Date(timeIntervalSince1970: 0)
 
