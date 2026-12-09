@@ -355,13 +355,15 @@ private struct DraftForm: View {
             if hasPrevious { Hint("Önceki plan bu tarihten bir gün önce biter.") }
         }
         let endMin = versioning ? draft.changeDate ?? draft.startDate : draft.startDate
+        // Closing the calendar keeps the day it opened on, and an end in the past would hide the plan's doses.
+        let endFirst = max(endMin, LocalDate.today)
         // Not Binding($draft.endDate), it crashes when endDate turns nil.
         HStack(spacing: 0) {
             DayField(
-                label: "Bitiş", day: Binding(get: { draft.endDate ?? endMin }, set: { draft.endDate = $0 }),
+                label: "Bitiş", day: Binding(get: { draft.endDate ?? endFirst }, set: { draft.endDate = $0 }),
                 from: endMin, text: draft.endDate == nil ? "Süresiz" : nil,
                 // Graphical picker ignores a tap on the selected day, so set the end on open.
-                onOpen: { if draft.endDate == nil { draft.endDate = endMin } }
+                onOpen: { if draft.endDate == nil { draft.endDate = endFirst } }
             )
             if draft.endDate != nil {
                 Button { draft.endDate = nil } label: {
