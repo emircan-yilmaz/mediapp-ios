@@ -7,6 +7,9 @@ struct MedicationEditScreen: View {
     let medicationId: String?
     @Environment(\.dismiss) private var dismiss
     @State private var draft: MedicationDraft?
+    // What the form opened with, to ask before leaving with changes.
+    @State private var opened: MedicationDraft?
+    @State private var confirmLeave = false
     @State private var medication: Medication?
     @State private var schedule: Schedule?
     @State private var previous: Schedule?
@@ -43,7 +46,9 @@ struct MedicationEditScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Vazgeç") { dismiss() }
+                    Button("Vazgeç") {
+                        if draft != opened { confirmLeave = true } else { dismiss() }
+                    }
                 }
                 if let medication {
                     ToolbarItem(placement: .primaryAction) {
@@ -69,6 +74,12 @@ struct MedicationEditScreen: View {
         .interactiveDismissDisabled()
         .alert("Kaydedilemedi. Bir daha dene.", isPresented: $saveFailed) {}
         .alert("Yapılamadı. Bir daha dene.", isPresented: $actionFailed) {}
+        .alert("Kaydetmeden çıkılsın mı?", isPresented: $confirmLeave) {
+            Button("Çık", role: .destructive) { dismiss() }
+            Button("Düzenlemeye devam et", role: .cancel) {}
+        } message: {
+            Text("Yaptığın değişiklikler silinir.")
+        }
         .task { load() }
     }
 
@@ -112,6 +123,7 @@ struct MedicationEditScreen: View {
 
     private func load() {
         guard draft == nil else { return }
+        defer { opened = draft }
         guard let medicationId else {
             draft = MedicationDraft(doseUnit: MedicationForm.tablet.defaultUnit, startDate: .today)
             return
