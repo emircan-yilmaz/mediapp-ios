@@ -60,6 +60,7 @@ private struct Home: View {
     @AppStorage("themeMode") private var themeMode = ThemeMode.system
     @State private var tab = HomeTab.today
     @State private var ringingWindow = RingingAlarmWindow()
+    @State private var alarmPermission = AlarmManager.shared.authorizationState
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -67,15 +68,18 @@ private struct Home: View {
             ForEach(HomeTab.allCases, id: \.self) { t in
                 Tab(t.title, image: t.icon(selected: t == tab), value: t) {
                     VStack(alignment: .leading, spacing: 24) {
-                        Text(t.title).font(.figtree(.title, .semibold))
+                        // Today puts its title under the date.
+                        if t != .today {
+                            Text(t.title).font(.figtree(.title, .semibold))
+                        }
                         if t == .today {
-                            TodayScreen(database: database)
+                            TodayScreen(database: database, alarmPermission: alarmPermission)
                         }
                         if t == .calendar {
                             CalendarScreen(database: database)
                         }
                         if t == .medications {
-                            MedicationsScreen(database: database, profileId: profileId)
+                            MedicationsScreen(database: database, profileId: profileId, alarmPermission: $alarmPermission)
                         }
                         if t == .profile {
                             ProfileScreen(themeMode: $themeMode)
@@ -107,9 +111,18 @@ private struct Home: View {
                 ringingWindow.show(alerting, database: database, colorScheme: themeMode.colorScheme)
             }
         }
+        .task {
+            // Watched here for the app's whole life: a new watcher's first value is the one from launch.
+            for await state in AlarmManager.shared.authorizationUpdates {
+                alarmPermission = state
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
             // Rung alarms free up slots, and the time zone may have changed.
-            if phase == .active { syncAlarms(database) }
+            syncAlarms(database)
+            // Alarms may have been allowed in Settings meanwhile.
+            alarmPermission = AlarmManager.shared.authorizationState
         }
     }
 }

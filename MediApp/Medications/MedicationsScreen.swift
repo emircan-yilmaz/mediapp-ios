@@ -11,7 +11,7 @@ struct MedicationsScreen: View {
     @State private var showArchive = false
     @State private var lastArchiveChange: Medication?
     @State private var failed = false
-    @State private var alarmPermission = AlarmManager.shared.authorizationState
+    @Binding var alarmPermission: AlarmManager.AuthorizationState
 
     var body: some View {
         let active = medications?.filter { $0.archivedAt == nil } ?? []
@@ -69,11 +69,6 @@ struct MedicationsScreen: View {
         .alert("Yapılamadı. Bir daha dene.", isPresented: $failed) {}
         .sheet(item: $openForm) { target in
             MedicationEditScreen(database: database, profileId: profileId, medicationId: target.medicationId)
-        }
-        .task {
-            for await state in AlarmManager.shared.authorizationUpdates {
-                alarmPermission = state
-            }
         }
         .task {
             let observation = ValueObservation.tracking { db in

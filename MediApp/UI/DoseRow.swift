@@ -32,24 +32,26 @@ struct DoseRow: View {
         }
         .padding(16)
         .frame(minHeight: 80)
-        .background(Color(.card), in: .rect(cornerRadius: 20))
         .accessibilityElement(children: .combine)
     }
 }
 
 extension DoseRow {
-    init(_ dose: PlannedDose, zone: TimeZone) {
-        let schedule = dose.dose.schedule
+    init(_ dose: PlannedDose, zone: TimeZone, reminded: Bool = false) {
         var label = dose.status.label
+        var icon = dose.status.icon
         if dose.status == .taken, let takenAt = dose.takenAt {
             label += " · \(LocalTime(takenAt, in: zone))"
+        }
+        if dose.status == .upcoming && reminded {
+            label = "Hatırlatma kurulu"
+            icon = "bell_fill"
         }
         self.init(
             time: LocalTime(dose.dose.at, in: zone).description,
             medication: dose.medication,
-            details: ["\(formatAmount(schedule.doseAmount)) \(schedule.doseUnit)", schedule.instructions]
-                .compactMap(\.self).joined(separator: " · "),
-            icon: dose.status.icon,
+            details: dose.dose.schedule.doseDetails,
+            icon: icon,
             label: label,
             color: dose.status.color
         )

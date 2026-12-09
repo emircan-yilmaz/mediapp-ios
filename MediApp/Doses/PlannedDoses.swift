@@ -16,6 +16,10 @@ nonisolated struct Dose: Equatable, Identifiable {
 
 nonisolated enum DoseStatus {
     case upcoming, unmarked, taken, skipped
+
+    var answered: Bool {
+        self == .taken || self == .skipped
+    }
 }
 
 nonisolated struct PlannedDose: Equatable, Identifiable {
@@ -67,6 +71,37 @@ nonisolated func plannedDoses(
             }
     }
     .sorted { ($0.dose.at, $0.medication.name) < ($1.dose.at, $1.medication.name) }
+}
+
+// The dose to ask about: the one picked from the list while it is unanswered, otherwise the latest unmarked one.
+nonisolated func answeringDose(_ doses: [PlannedDose], selected: DoseKey?) -> PlannedDose? {
+    let open = doses.filter { !$0.status.answered }
+    return open.first { $0.id == selected } ?? open.last { $0.status == .unmarked }
+}
+
+// The first planned dose of each medication with none today, soonest first: a short look ahead.
+nonisolated func nextDoses(
+    after today: LocalDate,
+    medications: [Medication],
+    schedules: [Schedule],
+    events: [DoseEvent],
+    now: Date,
+    zone: TimeZone
+) -> [PlannedDose] {
+    let dueToday = Set(
+        plannedDoses(
+            from: today, to: today, medications: medications, schedules: schedules, events: events, now: now, zone: zone
+        )
+        .map(\.medication.id)
+    )
+    var seen = Set<String>()
+    // shortcut: a year ahead like the alarms (everyNDays allows up to 365 days), so a plan starting later than that
+    // is left out; look from each schedule's start if such plans come up.
+    return plannedDoses(
+        from: today.adding(days: 1), to: today.adding(days: 366), medications: medications,
+        schedules: schedules.filter { !dueToday.contains($0.medicationId) }, events: events, now: now, zone: zone
+    )
+    .filter { seen.insert($0.medication.id).inserted }
 }
 
 // shortcut: newest createdAt wins; follow previousEventId when corrections and undo are written.

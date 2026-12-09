@@ -82,6 +82,61 @@ struct PlannedDosesTests {
         #expect(dayMark(doses(.skipped)) == .skipped)
     }
 
+    @Test func theAnswerCardAsksAboutThePickedDoseOrElseTheLatestUnmarkedOne() {
+        let doses = plannedDoses(
+            from: day(2), to: day(2),
+            medications: [medication("m", "Beloc")],
+            schedules: [daily("m", of: "m", hours: [8, 12, 14, 20])],
+            events: [event("m", for: at(2, 8), .taken, at(2, 8, 7))],
+            now: at(2, 15), zone: zone
+        )
+        func asking(_ picked: Date?) -> Date? {
+            answeringDose(doses, selected: picked.map { DoseKey(scheduleId: "m", at: $0) })?.dose.at
+        }
+
+        #expect(asking(nil) == at(2, 14))
+        #expect(asking(at(2, 12)) == at(2, 12))
+        #expect(asking(at(2, 20)) == at(2, 20))
+        #expect(asking(at(2, 8)) == at(2, 14))
+        #expect(answeringDose(doses.filter { $0.status != .unmarked }, selected: nil) == nil)
+    }
+
+    @Test func theLookAheadShowsOnlyTheNextDoseOfMedicationsWithNoneToday() {
+        var later = daily("l", of: "l", hours: [9])
+        later.startDate = day(14)
+        var shots = schedule("e", of: "e", .everyNDays(.init(n: 15, times: [LocalTime(hour: 9, minute: 0)])))
+        shots.startDate = day(1)
+        let next = nextDoses(
+            after: day(2),
+            medications: [
+                medication("d", "Beloc"), medication("w", "Alerji aşısı"), medication("e", "B12 iğnesi"),
+                medication("l", "Yeni ilaç"), medication("a", "Parol"), medication("x", "Eski ilaç", archived: true),
+            ],
+            schedules: [
+                daily("d", of: "d", hours: [8]),
+                schedule("w", of: "w", .weekly(.init(weekdays: [4], times: [LocalTime(hour: 10, minute: 30)]))),
+                shots,
+                later,
+                schedule("a", of: "a", .asNeeded(.init(minHoursBetween: 6, maxPerDay: 4))),
+                schedule("x", of: "x", .weekly(.init(weekdays: [5], times: [LocalTime(hour: 9, minute: 0)]))),
+            ],
+            events: [],
+            now: at(2, 15), zone: zone
+        )
+
+        #expect(next.map(\.medication.name) == ["Alerji aşısı", "Yeni ilaç", "B12 iğnesi"])
+        #expect(next.map(\.dose.at) == [at(3, 10, 30), at(14, 9), at(16, 9)])
+    }
+
+    @Test func aLaterDoseSaysTomorrowTheWeekdayOrTheDate() {
+        let nextYear = LocalDate(year: 2027, month: 1, day: 5).at(LocalTime(hour: 9, minute: 0), in: zone)
+
+        #expect(dayAndTime(at(3, 10, 30), today: day(2), zone: zone) == "Yarın 10:30")
+        #expect(dayAndTime(at(8, 9), today: day(2), zone: zone) == "Salı 09:00")
+        #expect(dayAndTime(at(9, 9), today: day(2), zone: zone) == "9 Aralık 09:00")
+        #expect(dayAndTime(nextYear, today: day(2), zone: zone) == "5 Ocak 2027 09:00")
+    }
+
     @Test func extraDosesAreTheTakenOnesOutsideThePlanInTimeOrder() {
         let extras = extraDoses(
             from: day(2), to: day(2),

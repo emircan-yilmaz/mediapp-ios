@@ -10,6 +10,11 @@ nonisolated extension LocalDate {
         startOfDay(in: .gmt).formatted(dayFormat)
     }
 
+    // "1 Aralık"
+    var dayMonthDisplay: String {
+        startOfDay(in: .gmt).formatted(Date.FormatStyle(locale: turkish, timeZone: .gmt).day().month(.wide))
+    }
+
     var monthDisplay: String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = turkish
@@ -24,7 +29,23 @@ nonisolated func weekdayName(_ isoWeekday: Int, short: Bool = false) -> String {
     return (short ? calendar.shortWeekdaySymbols : calendar.weekdaySymbols)[isoWeekday % 7]
 }
 
+// "Yarın 10:30", the weekday within the week ("Cuma 10:30"), later the date ("16 Aralık 10:30").
+nonisolated func dayAndTime(_ date: Date, today: LocalDate, zone: TimeZone) -> String {
+    let day = LocalDate(date, in: zone)
+    let name = switch today.days(to: day) {
+    case 1: "Yarın"
+    case 2...6: weekdayName(day.isoWeekday)
+    default: day.year == today.year ? day.dayMonthDisplay : "\(day.dayMonthDisplay) \(day.year)"
+    }
+    return "\(name) \(LocalTime(date, in: zone))"
+}
+
 nonisolated extension Schedule {
+    // "1 tablet · tok karnına"
+    var doseDetails: String {
+        ["\(formatAmount(doseAmount)) \(doseUnit)", instructions].compactMap(\.self).joined(separator: " · ")
+    }
+
     var summary: String {
         let times = { (times: [LocalTime]) in times.map(\.description).joined(separator: ", ") }
         let plan: String = switch rule {

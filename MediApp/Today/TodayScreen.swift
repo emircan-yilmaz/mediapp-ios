@@ -1,26 +1,64 @@
+import AlarmKit
 import GRDB
 import SwiftUI
 
 struct TodayScreen: View {
     let database: AppDatabase
+    let alarmPermission: AlarmManager.AuthorizationState
     @State private var tables: DoseTables?
+    @State private var selected: DoseKey?
+    @State private var saved: String?
+    @State private var failed = false
 
     var body: some View {
         // Statuses also change with the clock. 30 s is close enough.
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            if let tables {
-                let zone = TimeZone.current
-                let today = LocalDate(context.date, in: zone)
-                list(
-                    plannedDoses(
-                        from: today, to: today, medications: tables.medications, schedules: tables.schedules,
-                        events: tables.events, now: context.date, zone: zone
-                    ),
-                    today: today,
-                    zone: zone
-                )
+        TimelineView(.periodic(from: .now, by: 30)) { _ in
+            // Real now, not the tick's date, so a just-saved dose counts for the early warning.
+            let now = Date.now
+            let zone = TimeZone.current
+            let today = LocalDate(now, in: zone)
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(weekdayName(today.isoWeekday)), \(today.dayMonthDisplay)")
+                        .font(.figtree(.subheadline))
+                        .foregroundStyle(Color(.secondaryText))
+                    Text("Bugün").font(.figtree(.title, .semibold))
+                }
+                if let tables {
+                    list(
+                        plannedDoses(
+                            from: today, to: today, medications: tables.medications, schedules: tables.schedules,
+                            events: tables.events, now: now, zone: zone
+                        ),
+                        asNeeded: asNeededMedications(
+                            today: today, medications: tables.medications, schedules: tables.schedules,
+                            events: tables.events, now: now
+                        ),
+                        next: nextDoses(
+                            after: today, medications: tables.medications, schedules: tables.schedules,
+                            events: tables.events, now: now, zone: zone
+                        ),
+                        today: today,
+                        zone: zone
+                    )
+                }
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if let saved {
+                Text(saved)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(Color(.accentContainer), in: .rect(cornerRadius: 16))
+                    .padding(.top, 8)
+            }
+        }
+        .task(id: saved) {
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { saved = nil }
+        }
+        .alert("Yapılamadı. Bir daha dene.", isPresented: $failed) {}
         .task {
             do {
                 for try await value in database.doseTables() {
@@ -32,26 +70,171 @@ struct TodayScreen: View {
         }
     }
 
-    private func list(_ doses: [PlannedDose], today: LocalDate, zone: TimeZone) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(today.display), \(weekdayName(today.isoWeekday))")
-                        .foregroundStyle(Color(.secondaryText))
-                    if !doses.isEmpty {
-                        Text("\(doses.count { $0.status == .taken }) / \(doses.count) doz alındı")
-                            .font(.figtree(.headline, .semibold))
+    private func list(
+        _ doses: [PlannedDose],
+        asNeeded: [AsNeededMedication],
+        next: [PlannedDose],
+        today: LocalDate,
+        zone: TimeZone
+    ) -> some View {
+        let asking = answeringDose(doses, selected: selected)
+        return ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let asking {
+                        AnswerCard(dose: asking, zone: zone) { answer(asking, $0) }
+                            .id(answerCardID)
+                    }
+                    if doses.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Bugün için planlı doz yok.")
+                            if asNeeded.isEmpty && next.isEmpty {
+                                Text("İlaç ekleyince dozları burada görürsün.")
+                                    .font(.figtree(.subheadline))
+                                    .foregroundStyle(Color(.secondaryText))
+                            }
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Günün dozları")
+                                .font(.figtree(.subheadline, .semibold))
+                                .foregroundStyle(Color(.secondaryText))
+                            VStack(spacing: 0) {
+                                ForEach(doses) { planned in
+                                    if planned.id != doses.first?.id { Divider() }
+                                    row(planned, zone: zone) {
+                                        selected = planned.id
+                                        withAnimation { scroll.scrollTo(answerCardID, anchor: .top) }
+                                    }
+                                }
+                            }
+                            .background(Color(.card), in: .rect(cornerRadius: 20))
+                        }
+                    }
+                    if !asNeeded.isEmpty || !next.isEmpty {
+                        VStack(spacing: 8) {
+                            ForEach(asNeeded) { item in
+                                AsNeededCard(item: item, zone: zone) { take(item) }
+                            }
+                            ForEach(next) { NextDoseCard(dose: $0, today: today, zone: zone) }
+                        }
                     }
                 }
-                .padding(.bottom, 4)
-                if doses.isEmpty {
-                    Text("Bugün için planlı doz yok.")
-                    Text("İlaç ekleyince dozları burada görürsün.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ planned: PlannedDose, zone: TimeZone, onSelect: @escaping () -> Void) -> some View {
+        let row = DoseRow(planned, zone: zone, reminded: alarmPermission == .authorized)
+        if planned.status.answered {
+            row
+        } else {
+            Button(action: onSelect) { row.contentShape(.rect) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Üstteki kartta cevaplamak için seçer.")
+        }
+    }
+
+    private func answer(_ planned: PlannedDose, _ action: DoseAction) {
+        do {
+            try database.answer([planned], action, source: .app)
+            selected = nil
+            // The time makes each note new, so a second answer within seconds still shows for its full time.
+            note("\(planned.medication.name) (\(LocalTime(planned.dose.at, in: .current))) "
+                + (action == .taken ? "alındı" : "atlandı") + " olarak kaydedildi.")
+        } catch {
+            failed = true
+        }
+    }
+
+    private func take(_ item: AsNeededMedication) {
+        do {
+            _ = try database.takeAsNeeded(item)
+            note("\(item.medication.name) alındı olarak kaydedildi.")
+        } catch {
+            failed = true
+        }
+    }
+
+    private func note(_ text: String) {
+        saved = text
+        AccessibilityNotification.Announcement(text).post()
+    }
+}
+
+private let answerCardID = "answerCard"
+
+private struct AnswerCard: View {
+    let dose: PlannedDose
+    let zone: TimeZone
+    let onAnswer: (DoseAction) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                FormIcon(form: dose.medication.form, size: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Image(dose.status.icon).resizable().frame(width: 18, height: 18).accessibilityHidden(true)
+                        Text(
+                            "\(LocalTime(dose.dose.at, in: zone)) · "
+                                + (dose.status == .unmarked ? "işaretlenmedi" : "saati gelmedi")
+                        )
+                        .font(.figtree(.subheadline, .semibold))
+                    }
+                    .foregroundStyle(dose.status.color)
+                    Text([dose.medication.name, dose.medication.strength].compactMap(\.self).joined(separator: " "))
+                        .font(.figtree(.title3, .semibold))
+                    Text(dose.dose.schedule.doseDetails)
                         .font(.figtree(.subheadline))
                         .foregroundStyle(Color(.secondaryText))
                 }
-                ForEach(doses) { DoseRow($0, zone: zone) }
             }
+            .accessibilityElement(children: .combine)
+            Text("Bu dozu aldın mı?")
+            HStack(spacing: 8) {
+                Button { onAnswer(.taken) } label: {
+                    Label { Text("Aldım") } icon: { Image("check_circle_fill") }
+                        .foregroundStyle(Color(.onAccent))
+                        .frame(maxWidth: .infinity)
+                }
+                Button { onAnswer(.skipped) } label: {
+                    Text("Atla")
+                        .foregroundStyle(Color(.text))
+                        .padding(.horizontal, 16)
+                }
+                .tint(Color(.secondaryContainer))
+            }
+            .font(.figtree(.headline, .semibold))
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.card), in: .rect(cornerRadius: 24))
+    }
+}
+
+private struct NextDoseCard: View {
+    let dose: PlannedDose
+    let today: LocalDate
+    let zone: TimeZone
+
+    var body: some View {
+        HStack(spacing: 12) {
+            FormIcon(form: dose.medication.form)
+            VStack(alignment: .leading, spacing: 2) {
+                Text([dose.medication.name, dose.medication.strength].compactMap(\.self).joined(separator: " "))
+                    .font(.figtree(.headline, .semibold))
+                Text(dayAndTime(dose.dose.at, today: today, zone: zone))
+                    .font(.figtree(.subheadline))
+                    .foregroundStyle(Color(.secondaryText))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(Color(.card), in: .rect(cornerRadius: 20))
+        .accessibilityElement(children: .combine)
     }
 }

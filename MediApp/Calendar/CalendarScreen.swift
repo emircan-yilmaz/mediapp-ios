@@ -6,7 +6,6 @@ struct CalendarScreen: View {
     @State private var tables: DoseTables?
     @State private var month = LocalDate(year: LocalDate.today.year, month: LocalDate.today.month, day: 1)
     @State private var selected = LocalDate.today
-    @State private var early: AsNeededMedication?
     @State private var saved: ExtraDose?
     @State private var failed = false
 
@@ -53,17 +52,6 @@ struct CalendarScreen: View {
         .task(id: saved) {
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled { saved = nil }
-        }
-        .alert(
-            "Henüz erken",
-            isPresented: Binding { early != nil } set: { if !$0 { early = nil } },
-            presenting: early
-        ) { item in
-            Button("Yine de aldım") { take(item) }
-            Button("Vazgeç", role: .cancel) {}
-        } message: { item in
-            Text("\(item.medication.name) için en erken \(moment(item.status.nextAllowedAt ?? .now, zone: .current)). "
-                + "Yine de aldıysan kaydedebilirsin.")
         }
         .alert("Yapılamadı. Bir daha dene.", isPresented: $failed) {}
         .task {
@@ -132,17 +120,15 @@ struct CalendarScreen: View {
                 if doses.isEmpty && extras.isEmpty {
                     Text("Bu gün için planlı doz yok.").foregroundStyle(Color(.secondaryText))
                 }
-                ForEach(doses) { DoseRow($0, zone: zone) }
+                ForEach(doses) { DoseRow($0, zone: zone).background(Color(.card), in: .rect(cornerRadius: 20)) }
                 if !extras.isEmpty {
                     sectionTitle("Plan dışında alınan dozlar")
-                    ForEach(extras) { DoseRow($0, zone: zone) }
+                    ForEach(extras) { DoseRow($0, zone: zone).background(Color(.card), in: .rect(cornerRadius: 20)) }
                 }
                 if selected == today && !asNeeded.isEmpty {
                     sectionTitle("Gerektiğinde alınan ilaçlar")
                     ForEach(asNeeded) { item in
-                        AsNeededCard(item: item, zone: zone) {
-                            if item.status.nextAllowedAt == nil { take(item) } else { early = item }
-                        }
+                        AsNeededCard(item: item, zone: zone) { take(item) }
                     }
                 }
             }
@@ -239,56 +225,4 @@ private struct DayCell: View {
         if !inMonth { return Color(.secondaryText).opacity(0.45) }
         return isToday ? .accentColor : Color(.text)
     }
-}
-
-private struct AsNeededCard: View {
-    let item: AsNeededMedication
-    let zone: TimeZone
-    let onTake: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text([item.medication.name, item.medication.strength].compactMap(\.self).joined(separator: " "))
-                    .font(.figtree(.headline, .semibold))
-                Text(status).font(.figtree(.subheadline))
-                Text("\(formatAmount(item.schedule.doseAmount)) \(item.schedule.doseUnit) · \(lastDose)")
-                    .font(.figtree(.subheadline))
-                    .foregroundStyle(Color(.secondaryText))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            Button(action: onTake) {
-                Text("Aldım")
-                    .font(.figtree(.headline, .semibold))
-                    .foregroundStyle(Color(.onAccent))
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-        }
-        .padding(16)
-        .background(Color(.card), in: .rect(cornerRadius: 20))
-    }
-
-    private var status: String {
-        let count = item.status.takenInLast24Hours
-        let next = item.status.nextAllowedAt.map { moment($0, zone: zone) }
-        switch (next, item.rule.maxPerDay) {
-        case (nil, nil) where item.rule.minHoursBetween == nil: return "Son 24 saatte \(count) doz"
-        case (let next?, let max?): return "En erken \(next) · 24 saatte \(count)/\(max)"
-        case (let next?, nil): return "En erken \(next)"
-        case (nil, let max?): return "Şimdi alabilirsin · 24 saatte \(count)/\(max)"
-        case (nil, nil): return "Şimdi alabilirsin"
-        }
-    }
-
-    private var lastDose: String {
-        item.status.lastTakenAt.map { "son doz \(moment($0, zone: zone))" } ?? "henüz alınmadı"
-    }
-}
-
-private func moment(_ date: Date, zone: TimeZone) -> String {
-    let day = LocalDate(date, in: zone)
-    let time = LocalTime(date, in: zone).description
-    return day == LocalDate(.now, in: zone) ? time : "\(day.display) \(time)"
 }
