@@ -202,7 +202,7 @@ private struct AnswerCard: View {
                 Button { onAnswer(.skipped) } label: {
                     Text("Atla")
                         .foregroundStyle(Color(.text))
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 24)
                 }
                 .tint(Color(.secondaryContainer))
             }
