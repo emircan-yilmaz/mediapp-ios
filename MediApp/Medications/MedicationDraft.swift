@@ -49,8 +49,9 @@ nonisolated struct IntervalDose: Equatable {
 }
 
 nonisolated extension MedicationDraft {
-    /// Opens a saved medication and its schedule in the form. A change to a started schedule begins today.
-    init(medication: Medication, schedule: Schedule, today: LocalDate = .today) {
+    /// Opens a saved medication and its schedule in the form. A change to a started schedule begins today, or
+    /// tomorrow when a dose was `answeredToday`: that day stays on the old plan.
+    init(medication: Medication, schedule: Schedule, today: LocalDate = .today, answeredToday: Bool = false) {
         self.init(
             name: medication.name,
             strength: medication.strength ?? "",
@@ -59,7 +60,7 @@ nonisolated extension MedicationDraft {
             doseUnit: schedule.doseUnit,
             startDate: schedule.startDate,
             endDate: schedule.endDate,
-            changeDate: schedule.startDate <= today ? today : nil,
+            changeDate: schedule.startDate <= today ? today.adding(days: answeredToday ? 1 : 0) : nil,
             instructions: schedule.instructions ?? ""
         )
         switch schedule.rule {
@@ -88,8 +89,8 @@ nonisolated extension MedicationDraft {
     }
 
     /// Same limits as the backend, so a saved medication is never rejected there. `versioning` is true when saving
-    /// will start a new schedule version on `changeDate`.
-    func errors(versioning: Bool = false, today: LocalDate = .today) -> Set<DraftError> {
+    /// will start a new schedule version on `changeDate`, which can be `earliestChangeDate` at the soonest.
+    func errors(versioning: Bool = false, earliestChangeDate: LocalDate = .today) -> Set<DraftError> {
         var errors = Set<DraftError>()
         if name.trimmed.isEmpty { errors.insert(.name) }
         if kind.isTimed && times.isEmpty { errors.insert(.times) }
@@ -111,8 +112,8 @@ nonisolated extension MedicationDraft {
         if let endDate, endDate < startDate { errors.insert(.endDate) }
         if versioning {
             if let changeDate {
-                // Days already passed keep the plan they were on.
-                if changeDate < today { errors.insert(.changeDate) }
+                // Days already passed, and a day with an answer, keep the plan they were on.
+                if changeDate < earliestChangeDate { errors.insert(.changeDate) }
                 if let endDate, endDate < changeDate { errors.insert(.endDate) }
             } else {
                 errors.insert(.changeDate)

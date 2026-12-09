@@ -13,6 +13,8 @@ struct MedicationEditScreen: View {
     @State private var schedule: Schedule?
     // The version before `schedule`, whose end moves with `schedule`'s start.
     @State private var previous: Schedule?
+    // The medication's dose answers, which hold the days they were given on to the plan they were given under.
+    @State private var events: [DoseEvent] = []
     @State private var showErrors = false
     @State private var busy = false
     @State private var saveFailed = false
@@ -26,9 +28,14 @@ struct MedicationEditScreen: View {
                         if medication?.archivedAt != nil { ArchivedNote() }
                         DraftForm(
                             draft: draft,
-                            errors: showErrors ? draft.wrappedValue.errors(versioning: versioning) : [],
+                            errors: showErrors ? errors : [],
                             versioning: versioning,
-                            previous: previous
+                            earliestChangeDate: earliestChangeDate,
+                            answeredToday: answeredToday,
+                            startRange: schedule.map {
+                                startRange(of: $0, previous: previous, events: events, zone: .current)
+                            } ?? (nil, nil),
+                            hasPrevious: previous != nil
                         )
                     }
                     .padding(16)
@@ -62,7 +69,7 @@ struct MedicationEditScreen: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                if let draft { saveBar(fixErrors: showErrors && !draft.errors(versioning: versioning).isEmpty) }
+                if draft != nil { saveBar(fixErrors: showErrors && !errors.isEmpty) }
             }
         }
         // Swiping the form away would lose what was typed; "Vazgeç" is the way out.
@@ -74,13 +81,23 @@ struct MedicationEditScreen: View {
 
     /// Only a change to the rule or the dose starts a new version, and only when the plan has begun and its start
     /// was not moved past today: such a start moves the whole plan, so "Başlangıç" stays on screen.
-    // shortcut: a change can start today and a version's start can move freely after the previous one's, though the
-    // alarm now records doses; a dose answered on such a day stays on the old version and shows as unanswered. Add
-    // Android's limits next (an answer today moves the change to tomorrow, a start cannot move over a day with an
-    // answer).
     private var versioning: Bool {
         guard let draft, let schedule else { return false }
         return schedule.startDate <= .today && draft.startDate <= .today && draft.planChanged(schedule)
+    }
+
+    /// Today's doses of the edited schedule that were already answered, for example from the alarm.
+    private var answeredToday: [LocalTime] {
+        schedule.map { answeredTimes(of: $0, on: .today, events: events, zone: .current) } ?? []
+    }
+
+    /// A day with an answer stays on the old plan, so the new one can begin tomorrow at the soonest.
+    private var earliestChangeDate: LocalDate {
+        .today.adding(days: answeredToday.isEmpty ? 0 : 1)
+    }
+
+    private var errors: Set<DraftError> {
+        draft?.errors(versioning: versioning, earliestChangeDate: earliestChangeDate) ?? []
     }
 
     private func saveBar(fixErrors: Bool) -> some View {
@@ -109,13 +126,14 @@ struct MedicationEditScreen: View {
             return
         }
         do {
-            let (m, versions) = try database.queue.read { db in
+            let (m, versions, answers) = try database.queue.read { db in
                 (
                     try Medication.fetchOne(db, key: medicationId),
                     try Schedule
                         .filter(Column("medicationId") == medicationId && Column("deletedAt") == nil)
                         .order(Column("startDate").desc)
-                        .fetchAll(db)
+                        .fetchAll(db),
+                    try DoseEvent.filter(Column("medicationId") == medicationId).fetchAll(db)
                 )
             }
             guard let m else { return dismiss() }
@@ -124,7 +142,11 @@ struct MedicationEditScreen: View {
             medication = m
             schedule = s
             previous = versions.dropFirst().first
-            draft = s.map { MedicationDraft(medication: m, schedule: $0) }
+            events = answers
+            draft = s.map {
+                let answered = answeredTimes(of: $0, on: .today, events: answers, zone: .current)
+                return MedicationDraft(medication: m, schedule: $0, answeredToday: !answered.isEmpty)
+            }
                 ?? MedicationDraft(
                     name: m.name, strength: m.strength ?? "", form: m.form, doseUnit: m.form.defaultUnit,
                     startDate: .today
@@ -145,7 +167,7 @@ struct MedicationEditScreen: View {
 
     private func save() {
         guard let draft, !busy else { return }
-        guard draft.errors(versioning: versioning).isEmpty else {
+        guard errors.isEmpty else {
             showErrors = true
             return
         }
@@ -174,7 +196,11 @@ private struct DraftForm: View {
     @Binding var draft: MedicationDraft
     let errors: Set<DraftError>
     let versioning: Bool
-    let previous: Schedule?
+    let earliestChangeDate: LocalDate
+    let answeredToday: [LocalTime]
+    /// The days "Başlangıç" can move to; see `startRange(of:previous:events:zone:)`.
+    let startRange: (from: LocalDate?, through: LocalDate?)
+    let hasPrevious: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
@@ -331,45 +357,43 @@ private struct DraftForm: View {
 
     @ViewBuilder private var dateFields: some View {
         if versioning, let change = Binding($draft.changeDate) {
-            DayField(label: "Bu tarihten itibaren", day: change, from: .today)
+            DayField(label: "Bu tarihten itibaren", day: change, from: earliestChangeDate)
                 .background(Color(.card), in: .rect(cornerRadius: 20))
+            if !answeredToday.isEmpty {
+                let times = answeredToday.map(\.description).joined(separator: ", ")
+                Hint("Bugün saat \(times) için kaydın var. Yeni plan en erken yarından geçerli olabilir; bu kayıt korunur.")
+            }
             Hint("Yeni plan bu tarihten sonraki dozlara uygulanır.")
             ErrorText(error(.changeDate))
         } else {
-            // A version starts after the previous one, which ends the day before.
             DayField(
-                label: "Başlangıç", day: $draft.startDate, from: previous?.startDate.adding(days: 1),
-                through: draft.endDate
+                label: "Başlangıç", day: $draft.startDate, from: startRange.from,
+                through: [draft.endDate, startRange.through].compactMap(\.self).min()
             )
             .background(Color(.card), in: .rect(cornerRadius: 20))
-            if previous != nil { Hint("Önceki plan bu tarihten bir gün önce biter.") }
+            if hasPrevious { Hint("Önceki plan bu tarihten bir gün önce biter.") }
         }
         let endMin = versioning ? draft.changeDate ?? draft.startDate : draft.startDate
-        if let end = Binding($draft.endDate) {
-            HStack(spacing: 0) {
-                DayField(label: "Bitiş", day: end, from: endMin)
+        // One row with or without an end, so the first tap opens the calendar. Not Binding($draft.endDate): that
+        // binding stops the app on nil.
+        HStack(spacing: 0) {
+            DayField(
+                label: "Bitiş", day: Binding(get: { draft.endDate ?? endMin }, set: { draft.endDate = $0 }),
+                from: endMin, text: draft.endDate == nil ? "Süresiz" : nil,
+                // The calendar opens on endMin, and tapping the day it opens on changes nothing; so that day
+                // becomes the end as the calendar opens.
+                onOpen: { if draft.endDate == nil { draft.endDate = endMin } }
+            )
+            if draft.endDate != nil {
                 Button { draft.endDate = nil } label: {
                     Image("x_bold").frame(width: 44, height: 44).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Bitiş tarihini kaldır")
             }
-            .padding(.trailing, 4)
-            .background(Color(.card), in: .rect(cornerRadius: 20))
-        } else {
-            Button { draft.endDate = endMin } label: {
-                HStack {
-                    Text("Bitiş")
-                    Spacer()
-                    Text("Süresiz").foregroundStyle(.tint)
-                }
-                .padding(.horizontal, 16)
-                .frame(minHeight: 56)
-                .background(Color(.card), in: .rect(cornerRadius: 20))
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
         }
+        .padding(.trailing, draft.endDate == nil ? 0 : 4)
+        .background(Color(.card), in: .rect(cornerRadius: 20))
         ErrorText(error(.endDate))
     }
 
@@ -400,6 +424,9 @@ private struct DayField: View {
     @Binding var day: LocalDate
     var from: LocalDate?
     var through: LocalDate?
+    /// Shown in place of the day, such as "Süresiz" while no end is set.
+    var text: String?
+    var onOpen: () -> Void = {}
     @State private var picking = false
 
     var body: some View {
@@ -408,11 +435,14 @@ private struct DayField: View {
         // Never below `lower`: a range whose ends cross would stop the app.
         let upper = max(lower, through?.startOfDay(in: .current) ?? .distantFuture)
         let selection = Binding(get: { day.startOfDay(in: .current) }, set: { day = LocalDate($0, in: .current) })
-        Button { picking = true } label: {
+        Button {
+            onOpen()
+            picking = true
+        } label: {
             HStack {
                 Text(label)
                 Spacer()
-                Text(day.display).foregroundStyle(.tint)
+                Text(text ?? day.display).foregroundStyle(.tint)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 56)

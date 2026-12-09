@@ -47,15 +47,7 @@ nonisolated func plannedDoses(
     zone: TimeZone
 ) -> [PlannedDose] {
     let active = Dictionary(uniqueKeysWithValues: medications.filter { $0.archivedAt == nil }.map { ($0.id, $0) })
-    // The current event of each planned dose. A dose's history is a single line, so a later event replaces an
-    // earlier answer.
-    // shortcut: the newest event by createdAt is taken as the current one; follow previousEventId when corrections
-    // and undo are written.
-    let answers = events.compactMap { event -> (DoseKey, DoseEvent)? in
-        guard let scheduleId = event.scheduleId, let at = event.scheduledFor else { return nil }
-        return (DoseKey(scheduleId: scheduleId, at: at), event)
-    }
-    let latest = Dictionary(answers) { a, b in a.createdAt >= b.createdAt ? a : b }
+    let latest = latestAnswers(events)
 
     return schedules.flatMap { schedule -> [PlannedDose] in
         guard let medication = active[schedule.medicationId] else { return [] }
@@ -84,6 +76,18 @@ nonisolated func plannedDoses(
             }
     }
     .sorted { ($0.dose.at, $0.medication.name) < ($1.dose.at, $1.medication.name) }
+}
+
+/// The current event of each planned dose. A dose's history is a single line, so a later event replaces an earlier
+/// answer.
+// shortcut: the newest event by createdAt is taken as the current one; follow previousEventId when corrections and
+// undo are written.
+nonisolated func latestAnswers(_ events: [DoseEvent]) -> [DoseKey: DoseEvent] {
+    let answers = events.compactMap { event -> (DoseKey, DoseEvent)? in
+        guard let scheduleId = event.scheduleId, let at = event.scheduledFor else { return nil }
+        return (DoseKey(scheduleId: scheduleId, at: at), event)
+    }
+    return Dictionary(answers) { a, b in a.createdAt >= b.createdAt ? a : b }
 }
 
 /// The single state a month cell shows for a day's planned doses, nil when there are none: a dose left unmarked

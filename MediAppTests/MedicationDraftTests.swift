@@ -282,16 +282,36 @@ struct MedicationDraftTests {
     }
 
     @Test func aChangeCannotStartBeforeToday() {
-        #expect(draft { $0.changeDate = today }.errors(versioning: true, today: today).isEmpty)
-        #expect(draft { $0.changeDate = today.adding(days: -1) }.errors(versioning: true, today: today) == [.changeDate])
-        #expect(draft().errors(versioning: true, today: today) == [.changeDate])
+        #expect(draft { $0.changeDate = today }.errors(versioning: true, earliestChangeDate: today).isEmpty)
+        #expect(
+            draft { $0.changeDate = today.adding(days: -1) }.errors(versioning: true, earliestChangeDate: today)
+                == [.changeDate]
+        )
+        #expect(draft().errors(versioning: true, earliestChangeDate: today) == [.changeDate])
         // Without a new version the date is not used, so it is not checked.
-        #expect(draft { $0.changeDate = today.adding(days: -1) }.errors(today: today).isEmpty)
+        #expect(draft { $0.changeDate = today.adding(days: -1) }.errors(earliestChangeDate: today).isEmpty)
+    }
+
+    @Test func aDoseAnsweredTodayMovesTheChangeToTomorrow() {
+        let (medication, started) = saved(startedDaysAgo: 3)
+        let opened = MedicationDraft(medication: medication, schedule: started, today: today, answeredToday: true)
+
+        #expect(opened.changeDate == today.adding(days: 1))
+        // A new time waits for tomorrow too: today's 08:00 was answered, so today gets no 20:00 dose.
+        let (_, schedules) = changed(opened) { $0.times = [LocalTime(hour: 20, minute: 0)] }
+            .rows(profileId: "profile", medication: medication, schedule: started, now: later)
+        #expect(schedules.map(\.endDate) == [today, nil])
+        #expect(schedules[1].startDate == today.adding(days: 1))
+        #expect(schedules[1].rule == .daily(.init(times: [LocalTime(hour: 20, minute: 0)])))
+        #expect(
+            changed(opened) { $0.changeDate = today }.errors(versioning: true, earliestChangeDate: today.adding(days: 1))
+                == [.changeDate]
+        )
     }
 
     @Test func aNewVersionCannotEndBeforeItStarts() {
         let draft = draft { $0.changeDate = today.adding(days: 2); $0.endDate = today.adding(days: 1) }
-        #expect(draft.errors(versioning: true, today: today) == [.endDate])
+        #expect(draft.errors(versioning: true, earliestChangeDate: today) == [.endDate])
     }
 }
 
