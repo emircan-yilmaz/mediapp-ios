@@ -40,6 +40,36 @@ nonisolated func dayAndTime(_ date: Date, today: LocalDate, zone: TimeZone) -> S
     return "\(name) \(LocalTime(date, in: zone))"
 }
 
+// "Yarın · 14:30", "18 Aralık Cuma · 14:30"
+nonisolated func appointmentTime(_ at: Date, today: LocalDate, zone: TimeZone) -> String {
+    let day = LocalDate(at, in: zone)
+    let name: String
+    if day == today {
+        name = "Bugün"
+    } else if day == today.adding(days: 1) {
+        name = "Yarın"
+    } else {
+        let date = day.year == today.year ? day.dayMonthDisplay : "\(day.dayMonthDisplay) \(day.year)"
+        name = "\(date) \(weekdayName(day.isoWeekday))"
+    }
+    return "\(name) · \(LocalTime(at, in: zone))"
+}
+
+// "Yok", "2 saat önce · 12:30". The clock time shows that six hours before nine is the middle of the night.
+nonisolated func reminderLabel(_ minutes: Int?, start: Date?, zone: TimeZone) -> String {
+    guard let minutes else { return "Yok" }
+    let before: String
+    if minutes % (24 * 60) == 0 {
+        before = "\(minutes / (24 * 60)) gün önce"
+    } else if minutes % 60 == 0 {
+        before = "\(minutes / 60) saat önce"
+    } else {
+        before = "\(minutes) dakika önce"
+    }
+    guard let start else { return before }
+    return "\(before) · \(LocalTime(start.addingTimeInterval(-Double(minutes) * 60), in: zone))"
+}
+
 nonisolated extension Schedule {
     // "1 tablet · tok karnına"
     var doseDetails: String {

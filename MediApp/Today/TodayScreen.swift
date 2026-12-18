@@ -1,14 +1,19 @@
 import AlarmKit
 import GRDB
 import SwiftUI
+import UserNotifications
 
 struct TodayScreen: View {
     let database: AppDatabase
+    let profileId: String
     let alarmPermission: AlarmManager.AuthorizationState
+    @Binding var notificationPermission: UNAuthorizationStatus
     @State private var tables: DoseTables?
+    @State private var appointments: [Appointment]?
     @State private var selected: DoseKey?
     @State private var saved: String?
     @State private var failed = false
+    @State private var appointmentSheet: TodayAppointmentSheet?
 
     var body: some View {
         // Statuses also change with the clock. 30 s is close enough.
@@ -59,6 +64,26 @@ struct TodayScreen: View {
             if !Task.isCancelled { saved = nil }
         }
         .alert("Yapılamadı. Bir daha dene.", isPresented: $failed) {}
+        .sheet(item: $appointmentSheet) { sheet in
+            switch sheet {
+            case .edit(let id):
+                AppointmentEditScreen(
+                    database: database,
+                    profileId: profileId,
+                    appointmentId: id,
+                    date: nil,
+                    alarmPermission: .constant(alarmPermission),
+                    notificationPermission: $notificationPermission
+                )
+            case .all:
+                AppointmentsScreen(
+                    database: database,
+                    profileId: profileId,
+                    alarmPermission: .constant(alarmPermission),
+                    notificationPermission: $notificationPermission
+                )
+            }
+        }
         .task {
             do {
                 for try await value in database.doseTables() {
@@ -66,6 +91,15 @@ struct TodayScreen: View {
                 }
             } catch {
                 assertionFailure("Today's doses could not be read: \(error)")
+            }
+        }
+        .task {
+            do {
+                for try await rows in database.appointments() {
+                    appointments = rows
+                }
+            } catch {
+                assertionFailure("Today's appointments could not be read: \(error)")
             }
         }
     }
@@ -119,8 +153,39 @@ struct TodayScreen: View {
                             ForEach(next) { NextDoseCard(dose: $0, today: today, zone: zone) }
                         }
                     }
+                    appointmentsSection(today: today, zone: zone)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func appointmentsSection(today: LocalDate, zone: TimeZone) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Randevular")
+                .font(.figtree(.subheadline, .semibold))
+                .foregroundStyle(Color(.secondaryText))
+                .accessibilityAddTraits(.isHeader)
+            if let appointments {
+                let shown = nearest(appointments, today: today, zone: zone)
+                if shown.isEmpty {
+                    Text("Yaklaşan randevun yok.")
+                }
+                ForEach(shown) { appointment in
+                    AppointmentCard(
+                        appointment: appointment,
+                        time: appointmentTime(appointment.startsAt, today: today, zone: zone)
+                    ) {
+                        appointmentSheet = .edit(appointment.id)
+                    }
+                }
+            }
+            Button { appointmentSheet = .all } label: {
+                Text("Tüm randevular")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         }
     }
 
@@ -164,6 +229,18 @@ struct TodayScreen: View {
 }
 
 private let answerCardID = "answerCard"
+
+private enum TodayAppointmentSheet: Identifiable {
+    case edit(String)
+    case all
+
+    var id: String {
+        switch self {
+        case .edit(let id): "edit-\(id)"
+        case .all: "all"
+        }
+    }
+}
 
 private struct AnswerCard: View {
     let dose: PlannedDose

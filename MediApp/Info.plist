@@ -4,5 +4,7 @@
 <dict>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>İlaç saati gelince telefon sessizdeyken de alarm çalar.</string>
+	<key>NSUserNotificationsUsageDescription</key>
+	<string>Randevu hatırlatmaları için bildirim izni istenir.</string>
 </dict>
 </plist>

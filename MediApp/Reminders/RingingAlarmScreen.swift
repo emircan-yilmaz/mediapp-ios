@@ -7,6 +7,7 @@ struct RingingAlarmScreen: View {
     let alarm: Alarm
     let database: AppDatabase
     @State private var tables: DoseTables?
+    @State private var appointments: [Appointment]?
     @State private var failed = false
 
     var body: some View {
@@ -24,25 +25,43 @@ struct RingingAlarmScreen: View {
                     .font(.figtree(.title2, .semibold))
                     .multilineTextAlignment(.center)
             }
-            Spacer()
-            Button {
-                Task {
-                    do {
-                        try await takeAlarmDoses(alarm.id, database: database, source: .app)
-                    } catch {
-                        failed = true
-                    }
-                }
-            } label: {
-                Text("Aldım")
-                    .font(.figtree(.headline, .semibold))
-                    .foregroundStyle(Color(.onAccent))
-                    .frame(maxWidth: .infinity, minHeight: 44)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.figtree(.subheadline))
+                    .foregroundStyle(Color(.secondaryText))
+                    .multilineTextAlignment(.center)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            Spacer()
+            if hasDoses {
+                Button {
+                    Task {
+                        do {
+                            try await takeAlarmDoses(alarm.id, database: database, source: .app)
+                        } catch {
+                            failed = true
+                        }
+                    }
+                } label: {
+                    Text("Aldım")
+                        .font(.figtree(.headline, .semibold))
+                        .foregroundStyle(Color(.onAccent))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            } else {
+                Button {
+                    try? AlarmManager.shared.stop(id: alarm.id)
+                } label: {
+                    Text("Tamam")
+                        .font(.figtree(.headline, .semibold))
+                        .foregroundStyle(Color(.onAccent))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
             Button {
-                // May already be stopped elsewhere.
                 try? AlarmManager.shared.stop(id: alarm.id)
             } label: {
                 Text("Durdur")
@@ -66,17 +85,71 @@ struct RingingAlarmScreen: View {
                 assertionFailure("The ringing alarm's doses could not be read: \(error)")
             }
         }
+        .task {
+            do {
+                for try await rows in database.appointments() {
+                    appointments = rows
+                }
+            } catch {
+                assertionFailure("The ringing alarm's appointments could not be read: \(error)")
+            }
+        }
     }
 
     private var title: String? {
-        guard let tables else { return nil }
+        guard let tables, let appointments else { return nil }
         guard case .fixed(let at) = alarm.schedule,
-              let ringing = doseAlarm(
-                  ringingAt: at, medications: tables.medications, schedules: tables.schedules, events: tables.events,
+              let ringing = appointmentAlarm(
+                  ringingAt: at,
+                  appointments: appointments,
+                  medications: tables.medications,
+                  schedules: tables.schedules,
+                  events: tables.events,
                   zone: .current
               )
         else { return "İlaç saati" }
         return ringing.title
+    }
+
+    private var hasDoses: Bool {
+        guard let tables, let appointments else { return false }
+        guard case .fixed(let at) = alarm.schedule,
+              let ringing = appointmentAlarm(
+                  ringingAt: at,
+                  appointments: appointments,
+                  medications: tables.medications,
+                  schedules: tables.schedules,
+                  events: tables.events,
+                  zone: .current
+              )
+        else { return false }
+        return ringing.hasDoses
+    }
+
+    private var subtitle: String? {
+        guard let tables, let appointments else { return nil }
+        guard case .fixed(let at) = alarm.schedule,
+              let ringing = appointmentAlarm(
+                  ringingAt: at,
+                  appointments: appointments,
+                  medications: tables.medications,
+                  schedules: tables.schedules,
+                  events: tables.events,
+                  zone: .current
+              )
+        else { return nil }
+
+        if ringing.hasDoses && !ringing.appointments.isEmpty {
+            let doseNames = ringing.doses.map { [$0.medication.name, $0.medication.strength].compactMap(\.self).joined(separator: " ") }.joined(separator: ", ")
+            let apptNames = ringing.appointments.map(\.title).joined(separator: ", ")
+            return "\(doseNames) · \(apptNames)"
+        } else if !ringing.appointments.isEmpty {
+            return ringing.appointments.map(\.title).joined(separator: ", ")
+        } else if ringing.hasDoses {
+            let doseNames = ringing.doses.map { [$0.medication.name, $0.medication.strength].compactMap(\.self).joined(separator: " ") }.joined(separator: ", ")
+            return doseNames
+        }
+        return nil
     }
 }
 

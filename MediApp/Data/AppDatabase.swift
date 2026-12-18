@@ -70,6 +70,21 @@ nonisolated struct AppDatabase {
             // shortcut: one event per dose; drop this index when undo and corrections arrive.
             try db.create(indexOn: "dose_events", columns: ["scheduleId", "scheduledFor"], options: .unique)
         }
+        migrator.registerMigration("v3") { db in
+            try db.create(table: "appointments") { t in
+                t.primaryKey("id", .text)
+                t.column("profileId", .text).notNull()
+                t.column("seriesId", .text)
+                t.column("title", .text).notNull()
+                t.column("location", .text)
+                t.column("notes", .text)
+                t.column("startsAt", .datetime).notNull()
+                t.column("reminders", .text).notNull()
+                t.column("createdAt", .datetime).notNull()
+                t.column("updatedAt", .datetime).notNull()
+                t.column("deletedAt", .datetime)
+            }
+        }
         return migrator
     }
 }

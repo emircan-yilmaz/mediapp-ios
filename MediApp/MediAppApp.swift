@@ -2,6 +2,7 @@ import AlarmKit
 import CoreText
 import GRDB
 import SwiftUI
+import UserNotifications
 
 @main
 struct MediAppApp: App {
@@ -61,6 +62,7 @@ private struct Home: View {
     @State private var tab = HomeTab.today
     @State private var ringingWindow = RingingAlarmWindow()
     @State private var alarmPermission = AlarmManager.shared.authorizationState
+    @State private var notificationPermission = UNAuthorizationStatus.notDetermined
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -73,13 +75,13 @@ private struct Home: View {
                             Text(t.title).font(.figtree(.title, .semibold))
                         }
                         if t == .today {
-                            TodayScreen(database: database, alarmPermission: alarmPermission)
+                            TodayScreen(database: database, profileId: profileId, alarmPermission: alarmPermission, notificationPermission: $notificationPermission)
                         }
                         if t == .calendar {
-                            CalendarScreen(database: database)
+                            CalendarScreen(database: database, profileId: profileId, alarmPermission: $alarmPermission, notificationPermission: $notificationPermission)
                         }
                         if t == .medications {
-                            MedicationsScreen(database: database, profileId: profileId, alarmPermission: $alarmPermission)
+                            MedicationsScreen(database: database, profileId: profileId, alarmPermission: $alarmPermission, notificationPermission: $notificationPermission)
                         }
                         if t == .profile {
                             ProfileScreen(themeMode: $themeMode)
@@ -105,6 +107,15 @@ private struct Home: View {
             }
         }
         .task {
+            do {
+                for try await _ in database.appointments() {
+                    syncAlarms(database)
+                }
+            } catch {
+                assertionFailure("The appointments for the alarms could not be read: \(error)")
+            }
+        }
+        .task {
             // iOS shows no ringing alarm while the app is in front.
             for await alarms in AlarmManager.shared.alarmUpdates {
                 let alerting = alarms.first { $0.state == .alerting }
@@ -117,12 +128,33 @@ private struct Home: View {
                 alarmPermission = state
             }
         }
+        .task {
+            // Poll notification permission periodically since there's no async sequence for it.
+            while !Task.isCancelled {
+                notificationPermission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+        .task {
+            do {
+                for try await _ in database.appointments() {
+                    try? await scheduleAppointmentNotifications(database)
+                }
+            } catch {
+                assertionFailure("The appointments for notifications could not be read: \(error)")
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             // Rung alarms free up slots, and the time zone may have changed.
             syncAlarms(database)
             // Alarms may have been allowed in Settings meanwhile.
             alarmPermission = AlarmManager.shared.authorizationState
+            // Notifications may have been allowed in Settings meanwhile.
+            Task {
+                notificationPermission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                try? await scheduleAppointmentNotifications(database)
+            }
         }
     }
 }

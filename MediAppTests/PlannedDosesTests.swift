@@ -374,6 +374,96 @@ struct DoseAlarmsTests {
     }
 }
 
+// Helper to create a schedule with a specific time (hour, minute)
+private func scheduleAt(_ id: String, of medicationId: String, hour: Int, minute: Int) -> Schedule {
+    schedule(id, of: medicationId, .daily(.init(times: [LocalTime(hour: hour, minute: minute)])))
+}
+
+struct AppointmentAlarmsTests {
+    @Test func doseAndAppointmentAtSameTimeMergeIntoOneAlarm() {
+        var beloc = medication("b", "Beloc")
+        beloc.strength = "50 mg"
+        let appt = Appointment(
+            id: "a1", profileId: "p", seriesId: nil, title: "Göz kontrolü",
+            location: nil, notes: nil,
+            startsAt: at(2, 14, 0),
+            reminders: [AppointmentReminder(minutesBefore: 0, kind: .alarm)],
+            createdAt: epoch, updatedAt: epoch, deletedAt: nil
+        )
+        let alarms = appointmentAlarms(
+            appointments: [appt],
+            medications: [beloc],
+            schedules: [scheduleAt("b", of: "b", hour: 14, minute: 0)],
+            events: [],
+            now: at(2, 7), zone: zone
+        )
+
+        // Should have 30 alarms (one per day for 30 days), first one merged
+        #expect(alarms.count == 30)
+        #expect(alarms[0].at == at(2, 14, 0))
+        #expect(alarms[0].hasDoses == true)
+        #expect(alarms[0].appointments.count == 1)
+        #expect(alarms[0].appointments[0].title == "Göz kontrolü")
+        #expect(alarms[0].doses.count == 1)
+        #expect(alarms[0].title.contains("Beloc 50 mg"))
+        #expect(alarms[0].title.contains("Randevun var: Göz kontrolü"))
+        // Subsequent alarms should only have doses
+        #expect(alarms[1].hasDoses == true)
+        #expect(alarms[1].appointments.isEmpty)
+    }
+
+    @Test func appointmentAlarmOnlyShowsAppointmentTitle() {
+        let appt = Appointment(
+            id: "a1", profileId: "p", seriesId: nil, title: "Göz kontrolü",
+            location: nil, notes: nil,
+            startsAt: at(2, 14, 0),
+            reminders: [AppointmentReminder(minutesBefore: 0, kind: .alarm)],
+            createdAt: epoch, updatedAt: epoch, deletedAt: nil
+        )
+        let alarms = appointmentAlarms(
+            appointments: [appt],
+            medications: [],
+            schedules: [],
+            events: [],
+            now: at(2, 7), zone: zone
+        )
+
+        #expect(alarms.count == 1)
+        #expect(alarms[0].hasDoses == false)
+        #expect(alarms[0].appointments.count == 1)
+        #expect(alarms[0].title == "Randevun var: Göz kontrolü")
+    }
+
+    @Test func appointmentWith30MinReminderMatchesDoseAtSameTime() {
+        var beloc = medication("b", "Beloc")
+        beloc.strength = "50 mg"
+        // Appointment at 14:30 with 30 min reminder -> fires at 14:00
+        let appt = Appointment(
+            id: "a1", profileId: "p", seriesId: nil, title: "Diş kontrolü",
+            location: nil, notes: nil,
+            startsAt: at(2, 14, 30),
+            reminders: [AppointmentReminder(minutesBefore: 30, kind: .alarm)],
+            createdAt: epoch, updatedAt: epoch, deletedAt: nil
+        )
+        let alarms = appointmentAlarms(
+            appointments: [appt],
+            medications: [beloc],
+            schedules: [scheduleAt("b", of: "b", hour: 14, minute: 0)],
+            events: [],
+            now: at(2, 7), zone: zone
+        )
+
+        // 30 alarms (one per day), first one merged
+        #expect(alarms.count == 30)
+        #expect(alarms[0].at == at(2, 14, 0))
+        #expect(alarms[0].hasDoses == true)
+        #expect(alarms[0].appointments.count == 1)
+        #expect(alarms[0].title.contains("Randevun var: Diş kontrolü"))
+        #expect(alarms[1].hasDoses == true)
+        #expect(alarms[1].appointments.isEmpty)
+    }
+}
+
 private let zone = TimeZone(identifier: "Europe/Istanbul")!
 private let epoch = Date(timeIntervalSince1970: 0)
 

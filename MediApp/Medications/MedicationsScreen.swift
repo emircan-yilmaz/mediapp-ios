@@ -1,6 +1,7 @@
 import AlarmKit
 import GRDB
 import SwiftUI
+import UserNotifications
 
 struct MedicationsScreen: View {
     let database: AppDatabase
@@ -12,6 +13,7 @@ struct MedicationsScreen: View {
     @State private var lastArchiveChange: Medication?
     @State private var failed = false
     @Binding var alarmPermission: AlarmManager.AuthorizationState
+    @Binding var notificationPermission: UNAuthorizationStatus
 
     var body: some View {
         let active = medications?.filter { $0.archivedAt == nil } ?? []
@@ -24,8 +26,9 @@ struct MedicationsScreen: View {
         ScrollView {
             // Not lazy. A lazy stack reused an archived card with its old menu.
             VStack(alignment: .leading, spacing: 8) {
+                // Medications only need alarm permission (like Android)
                 if reminded && alarmPermission != .authorized {
-                    AlarmPermissionCard(permission: $alarmPermission, database: database)
+                    AlarmPermissionCard(permission: $alarmPermission, notificationPermission: $notificationPermission, database: database, kinds: [.alarm])
                 }
                 if medications != nil && active.isEmpty {
                     Text("Henüz ilaç eklenmedi.")

@@ -79,6 +79,69 @@ struct DatabaseTests {
         }
     }
 
+    @Test func anAppointmentComesBackAsWrittenWithItsRemindersAsJson() throws {
+        let database = try AppDatabase(DatabaseQueue())
+        let appointment = Appointment(
+            id: newId(), profileId: newId(), seriesId: "series", title: "Göz kontrolü",
+            location: "Şehir Hastanesi, 2. kat", notes: "Aç karnına", startsAt: now,
+            reminders: [
+                AppointmentReminder(minutesBefore: 1440, kind: .notification),
+                AppointmentReminder(minutesBefore: 60, kind: .alarm),
+            ],
+            createdAt: now, updatedAt: now
+        )
+        try database.save([appointment])
+
+        try database.queue.read { db in
+            #expect(try Appointment.fetchOne(db, key: appointment.id) == appointment)
+            let row = try #require(try Row.fetchOne(db, sql: "SELECT reminders FROM appointments"))
+            let reminders: String? = row["reminders"]
+            #expect(
+                reminders
+                    == #"[{"kind":"notification","minutesBefore":1440},{"kind":"alarm","minutesBefore":60}]"#
+            )
+        }
+    }
+
+    @Test func deletingAnAppointmentMarksItAndDeletingASeriesKeepsEarlierOnes() throws {
+        let database = try AppDatabase(DatabaseQueue())
+        let first = Appointment(
+            id: "a1", profileId: "p", seriesId: "a1", title: "Aşı", startsAt: now, createdAt: now, updatedAt: now
+        )
+        let second = Appointment(
+            id: "a2", profileId: "p", seriesId: "a1", title: "Aşı", startsAt: now + 7 * 86_400,
+            createdAt: now, updatedAt: now
+        )
+        let third = Appointment(
+            id: "a3", profileId: "p", seriesId: "a1", title: "Aşı", startsAt: now + 14 * 86_400,
+            createdAt: now, updatedAt: now
+        )
+        let other = Appointment(
+            id: "b1", profileId: "p", title: "Kontrol", startsAt: now + 86_400, createdAt: now, updatedAt: now
+        )
+        try database.save([first, second, third, other])
+
+        let later = now.addingTimeInterval(60)
+        try database.deleteSeries(from: "a1", startsAt: second.startsAt, now: later)
+        try database.queue.read { db in
+            let a1 = try #require(try Appointment.fetchOne(db, key: "a1"))
+            let a2 = try #require(try Appointment.fetchOne(db, key: "a2"))
+            let a3 = try #require(try Appointment.fetchOne(db, key: "a3"))
+            let b1 = try #require(try Appointment.fetchOne(db, key: "b1"))
+            #expect(a1.deletedAt == nil)
+            #expect(a2.deletedAt == later && a2.updatedAt == later)
+            #expect(a3.deletedAt == later && a3.updatedAt == later)
+            #expect(b1.deletedAt == nil)
+        }
+
+        try database.delete(first)
+        try database.queue.read { db in
+            let a1 = try #require(try Appointment.fetchOne(db, key: "a1"))
+            #expect(a1.deletedAt != nil)
+            #expect(a1.updatedAt == a1.deletedAt)
+        }
+    }
+
     @Test func idsAreVersion7WithTheTimeFirst() throws {
         let id = newId()
         #expect(UUID(uuidString: id) != nil)
