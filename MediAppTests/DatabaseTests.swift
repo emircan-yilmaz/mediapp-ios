@@ -192,6 +192,54 @@ struct DatabaseTests {
         #expect(series.map(\.id) == ["a1", "a2"])
     }
 
+    @Test func theAppointmentListPagesEachSectionInItsOwnOrder() throws {
+        let database = try AppDatabase(DatabaseQueue())
+        let todayStart = Date(timeIntervalSince1970: 1_797_000_000)
+        let day: TimeInterval = 86_400
+        func row(_ id: String, _ startsAt: Date, archivedAt: Date? = nil, deletedAt: Date? = nil) -> Appointment {
+            Appointment(
+                id: id, profileId: "p", title: id, startsAt: startsAt, archivedAt: archivedAt,
+                createdAt: now, updatedAt: now, deletedAt: deletedAt
+            )
+        }
+        try database.save([
+            row("u-late", todayStart + 2 * day),
+            row("u-soon", todayStart + day),
+            row("u-today", todayStart),
+            row("u-tie-b", todayStart),
+            row("p-old", todayStart - 2 * day),
+            row("p-tie-b", todayStart - 60),
+            row("p-tie-a", todayStart - 60),
+            row("p-new", todayStart - 1),
+            row("a-newer", todayStart + 30 * day, archivedAt: now + 60),
+            row("a-batch-later", todayStart - 10 * day, archivedAt: now + 20),
+            row("a-batch-earlier", todayStart - 20 * day, archivedAt: now + 20),
+            row("a-older", todayStart - 30 * day, archivedAt: now),
+            row("gone", todayStart, deletedAt: now),
+        ])
+
+        let first = try database.queue.read { db in
+            try AppointmentList.fetch(
+                db, todayStart: todayStart, limits: AppointmentLimits(upcoming: 3, past: 3, archived: 3)
+            )
+        }
+        #expect(first.upcoming.total == 4)
+        #expect(first.upcoming.rows.map(\.id) == ["u-tie-b", "u-today", "u-soon"])
+        #expect(first.past.total == 4)
+        #expect(first.past.rows.map(\.id) == ["p-new", "p-tie-b", "p-tie-a"])
+        #expect(first.archived.total == 4)
+        #expect(first.archived.rows.map(\.id) == ["a-newer", "a-batch-earlier", "a-batch-later"])
+
+        let all = try database.queue.read { db in
+            try AppointmentList.fetch(
+                db, todayStart: todayStart, limits: AppointmentLimits(upcoming: 20, past: 20, archived: 20)
+            )
+        }
+        #expect(all.upcoming.rows.map(\.id) == ["u-tie-b", "u-today", "u-soon", "u-late"])
+        #expect(all.past.rows.map(\.id) == ["p-new", "p-tie-b", "p-tie-a", "p-old"])
+        #expect(all.archived.rows.map(\.id) == ["a-newer", "a-batch-earlier", "a-batch-later", "a-older"])
+    }
+
     @Test func idsAreVersion7WithTheTimeFirst() throws {
         let id = newId()
         #expect(UUID(uuidString: id) != nil)

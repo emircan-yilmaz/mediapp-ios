@@ -45,6 +45,47 @@ nonisolated func nearest(_ appointments: [Appointment], today: LocalDate, zone: 
     return todays.isEmpty ? Array(upcoming.prefix(1)) : todays
 }
 
+nonisolated let appointmentPageSize = 20
+
+nonisolated struct AppointmentLimits: Equatable {
+    var upcoming = appointmentPageSize
+    var past = appointmentPageSize
+    var archived = appointmentPageSize
+}
+
+nonisolated struct AppointmentSection: Equatable {
+    var rows: [Appointment]
+    var total: Int
+}
+
+nonisolated struct AppointmentList: Equatable {
+    var upcoming: AppointmentSection
+    var past: AppointmentSection
+    var archived: AppointmentSection
+
+    static func fetch(_ db: Database, todayStart: Date, limits: AppointmentLimits) throws -> AppointmentList {
+        let active = Appointment.filter(Column("deletedAt") == nil && Column("archivedAt") == nil)
+        let upcoming = active.filter(Column("startsAt") >= todayStart)
+        let past = active.filter(Column("startsAt") < todayStart)
+        let archived = Appointment.filter(Column("deletedAt") == nil && Column("archivedAt") != nil)
+        return try AppointmentList(
+            upcoming: AppointmentSection(
+                rows: upcoming.order(Column("startsAt"), Column("id")).limit(limits.upcoming).fetchAll(db),
+                total: upcoming.fetchCount(db)
+            ),
+            past: AppointmentSection(
+                rows: past.order(Column("startsAt").desc, Column("id").desc).limit(limits.past).fetchAll(db),
+                total: past.fetchCount(db)
+            ),
+            archived: AppointmentSection(
+                rows: archived.order(Column("archivedAt").desc, Column("startsAt"), Column("id"))
+                    .limit(limits.archived).fetchAll(db),
+                total: archived.fetchCount(db)
+            )
+        )
+    }
+}
+
 nonisolated extension AppDatabase {
     // All non-deleted appointments (including archived). Filtered in Swift like medications.
     func appointments() -> AsyncValueObservation<[Appointment]> {
@@ -53,6 +94,13 @@ nonisolated extension AppDatabase {
                 .filter(Column("deletedAt") == nil)
                 .order(Column("startsAt"))
                 .fetchAll(db)
+        }
+        .values(in: queue)
+    }
+
+    func appointmentList(todayStart: Date, limits: AppointmentLimits) -> AsyncValueObservation<AppointmentList> {
+        ValueObservation.tracking { db in
+            try AppointmentList.fetch(db, todayStart: todayStart, limits: limits)
         }
         .values(in: queue)
     }
