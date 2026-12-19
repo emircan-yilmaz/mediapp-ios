@@ -42,11 +42,11 @@ nonisolated func plannedDoses(
     now: Date,
     zone: TimeZone
 ) -> [PlannedDose] {
-    let active = Dictionary(uniqueKeysWithValues: medications.filter { $0.archivedAt == nil }.map { ($0.id, $0) })
+    let byId = Dictionary(uniqueKeysWithValues: medications.map { ($0.id, $0) })
     let latest = latestAnswers(events)
 
     return schedules.flatMap { schedule -> [PlannedDose] in
-        guard let medication = active[schedule.medicationId] else { return [] }
+        guard let medication = byId[schedule.medicationId] else { return [] }
         // Another medication's late dose must not shift this one.
         let takenAt = Dictionary(uniqueKeysWithValues: latest.compactMap { key, event in
             key.scheduleId == schedule.id && event.action == .taken ? (key.at, event.occurredAt) : nil
@@ -56,6 +56,7 @@ nonisolated func plannedDoses(
                 startDate: schedule.startDate, endDate: schedule.endDate, zone: zone, from: from, to: to,
                 takenAt: takenAt
             )
+            .filter { at in medication.archivedAt.map { at < $0 } ?? true }
             .map { at in
                 let dose = Dose(schedule: schedule, at: at)
                 let event = latest[dose.id]
@@ -134,11 +135,15 @@ nonisolated func extraDoses(
     events: [DoseEvent],
     zone: TimeZone
 ) -> [ExtraDose] {
-    let active = Dictionary(uniqueKeysWithValues: medications.filter { $0.archivedAt == nil }.map { ($0.id, $0) })
+    let byId = Dictionary(uniqueKeysWithValues: medications.map { ($0.id, $0) })
     let days = from.startOfDay(in: zone)..<to.adding(days: 1).startOfDay(in: zone)
     // shortcut: every taken event is a dose; follow previousEventId when corrections and undo are written.
     return events
         .filter { $0.action == .taken && $0.scheduledFor == nil && days.contains($0.occurredAt) }
+        .filter { event in
+            guard let archivedAt = byId[event.medicationId]?.archivedAt else { return true }
+            return event.occurredAt < archivedAt
+        }
         .sorted { $0.occurredAt < $1.occurredAt }
-        .compactMap { event in active[event.medicationId].map { ExtraDose(medication: $0, event: event) } }
+        .compactMap { event in byId[event.medicationId].map { ExtraDose(medication: $0, event: event) } }
 }

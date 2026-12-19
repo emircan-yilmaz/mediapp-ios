@@ -85,6 +85,11 @@ nonisolated struct AppDatabase {
                 t.column("deletedAt", .datetime)
             }
         }
+        migrator.registerMigration("v4") { db in
+            try db.alter(table: "appointments") { t in
+                t.add(column: "archivedAt", .datetime)
+            }
+        }
         return migrator
     }
 }

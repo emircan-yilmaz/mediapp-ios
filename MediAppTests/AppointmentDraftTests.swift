@@ -71,6 +71,70 @@ struct AppointmentDraftTests {
         #expect(draft.toRows(profileId: "other", saved: saved, zone: berlin, now: later) == [edited])
     }
 
+    @Test func editingASeriesStartsFromTheOpenedAppointmentAndKeepsEarlierOnes() {
+        func row(_ id: String, _ offset: Int) -> Appointment {
+            Appointment(
+                id: id, profileId: "p", seriesId: "a1", title: "Alerji aşısı",
+                startsAt: valid.date!.adding(days: offset).at(LocalTime(hour: 10, minute: 0), in: berlin),
+                createdAt: now, updatedAt: now
+            )
+        }
+        let rows = [row("a1", 0), row("a2", 7), row("a3", 14), row("a4", 21)]
+        let opened = rows[1]
+        let draft = draftOf(opened, series: rows, zone: berlin)
+
+        #expect(draft.repeats)
+        #expect(draft.everyDays == "7")
+        #expect(draft.count == "3")
+
+        let later = now.addingTimeInterval(60)
+        let edited = copy(draft) {
+            $0.title = "Kontrol"
+            $0.everyDays = "14"
+            $0.count = "2"
+        }
+        .toRows(profileId: "p", saved: opened, zone: berlin, now: later)
+        let start = valid.date!.adding(days: 7)
+        #expect(
+            edited.map(\.startsAt)
+                == [start, start.adding(days: 14)].map { $0.at(LocalTime(hour: 10, minute: 0), in: berlin) }
+        )
+        #expect(edited.map(\.id).first == opened.id)
+        #expect(edited.map(\.seriesId) == ["a1", "a1"])
+        #expect(edited.map(\.title) == ["Kontrol", "Kontrol"])
+    }
+
+    @Test func anExistingSeriesCanKeepJustTheOpenedAppointment() {
+        let one = copy(valid) {
+            $0.repeats = true
+            $0.count = "1"
+        }
+        #expect(one.errors() == [.count])
+        #expect(one.errors(seriesEdit: true).isEmpty)
+        #expect(one.lastDate(seriesEdit: true) == valid.date)
+
+        let saved = Appointment(
+            id: "a2", profileId: "p", seriesId: "a1", title: "Alerji aşısı",
+            startsAt: valid.date!.at(LocalTime(hour: 10, minute: 0), in: berlin),
+            createdAt: now, updatedAt: now
+        )
+        let rows = one.toRows(profileId: "p", saved: saved, zone: berlin, now: now)
+        #expect(rows.map(\.id) == [saved.id])
+        #expect(rows.map(\.seriesId) == ["a1"])
+    }
+
+    @Test func editingAnArchivedAppointmentKeepsItArchived() {
+        let saved = Appointment(
+            id: "a", profileId: "p", title: "Kontrol",
+            startsAt: instant("2027-03-16T09:00:00Z"), archivedAt: now, createdAt: now, updatedAt: now
+        )
+        let later = now.addingTimeInterval(60)
+        let rows = copy(draftOf(saved, zone: berlin)) { $0.title = "Yeni" }
+            .toRows(profileId: "p", saved: saved, zone: berlin, now: later)
+
+        #expect(rows.map(\.archivedAt) == [now])
+    }
+
     @Test func aReminderWhoseTimeHasGoneByIsNoticedOnlyWhileTheAppointmentIsAhead() {
         let draft = copy(valid) { $0.reminders = [.alarm: 60] }
         func passedAt(_ text: String) -> Bool {

@@ -79,8 +79,9 @@ nonisolated func doseAlarms(
     zone: TimeZone
 ) -> [DoseAlarm] {
     let today = LocalDate(now, in: zone)
+    let active = medications.filter { $0.archivedAt == nil }
     let upcoming = plannedDoses(
-        from: today, to: today.adding(days: 366), medications: medications, schedules: schedules, events: events,
+        from: today, to: today.adding(days: 366), medications: active, schedules: schedules, events: events,
         now: now, zone: zone
     )
     .filter { $0.status == .upcoming }
@@ -99,7 +100,9 @@ nonisolated func appointmentAlarms(
     zone: TimeZone
 ) -> [AppointmentAlarm] {
     let today = LocalDate(now, in: zone)
-    let upcomingAppointments = appointments.filter { $0.dayIn(zone) >= today && $0.reminders.contains { $0.kind == .alarm } }
+    let upcomingAppointments = appointments.filter {
+        $0.archivedAt == nil && $0.dayIn(zone) >= today && $0.reminders.contains { $0.kind == .alarm }
+    }
     let doseAlarmsList = doseAlarms(
         medications: medications, schedules: schedules, events: events, now: now, zone: zone
     )
@@ -165,7 +168,7 @@ nonisolated func appointmentAlarm(
     let doseAlarm = doseAlarmsList.first { $0.at == at }
 
     let appts = appointments.filter { appt in
-        appt.reminders.contains { reminder in
+        appt.archivedAt == nil && appt.reminders.contains { reminder in
             reminder.kind == .alarm && appt.startsAt.addingTimeInterval(-Double(reminder.minutesBefore) * 60) == at
         }
     }

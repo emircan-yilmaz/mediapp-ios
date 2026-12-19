@@ -22,6 +22,32 @@ struct PlannedDosesTests {
         #expect(doses[1].takenAt == nil)
     }
 
+    @Test func archivedMedicationsKeepDosesBeforeTheyWereArchived() {
+        let archived = Medication(
+            id: "a", profileId: "p", name: "Eski ilaç", form: .tablet, archivedAt: at(2, 12),
+            createdAt: epoch, updatedAt: epoch
+        )
+        let doses = plannedDoses(
+            from: day(2), to: day(2),
+            medications: [archived],
+            schedules: [daily("a", of: "a", hours: [8, 12, 20])],
+            events: [],
+            now: at(2, 21), zone: zone
+        )
+        #expect(doses.map { LocalTime($0.dose.at, in: zone).description } == ["08:00"])
+
+        let extras = extraDoses(
+            from: day(2), to: day(2),
+            medications: [archived],
+            events: [
+                event("s", for: nil, .taken, at(2, 9), medicationId: "a", id: "1"),
+                event("s", for: nil, .taken, at(2, 13), medicationId: "a", id: "2"),
+            ],
+            zone: zone
+        )
+        #expect(extras.map(\.event.id) == ["1"])
+    }
+
     @Test func anIntervalDoseTakenLateMovesTheDosesShownToday() {
         let doses = plannedDoses(
             from: day(2), to: day(2),
@@ -432,6 +458,25 @@ struct AppointmentAlarmsTests {
         #expect(alarms[0].hasDoses == false)
         #expect(alarms[0].appointments.count == 1)
         #expect(alarms[0].title == "Randevun var: Göz kontrolü")
+    }
+
+    @Test func archivedAppointmentsGetNoAlarmOrNotification() {
+        let appt = Appointment(
+            id: "a1", profileId: "p", title: "Göz kontrolü",
+            startsAt: at(2, 14, 30),
+            reminders: [
+                AppointmentReminder(minutesBefore: 60, kind: .alarm),
+                AppointmentReminder(minutesBefore: 30, kind: .notification),
+            ],
+            archivedAt: epoch,
+            createdAt: epoch, updatedAt: epoch
+        )
+        let alarms = appointmentAlarms(
+            appointments: [appt], medications: [], schedules: [], events: [], now: at(2, 7), zone: zone
+        )
+
+        #expect(alarms.isEmpty)
+        #expect(appointmentNotificationIdentifiers(appointments: [appt], now: at(2, 7), zone: zone).isEmpty)
     }
 
     @Test func appointmentWith30MinReminderMatchesDoseAtSameTime() {

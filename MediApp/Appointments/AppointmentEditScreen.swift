@@ -16,7 +16,10 @@ struct AppointmentEditScreen: View {
     @State private var opened: AppointmentDraft?
     @State private var confirmLeave = false
     @State private var confirmDelete = false
+    @State private var confirmStopRepeat = false
+    @State private var seriesDialog: EditDialog?
     @State private var saved: Appointment?
+    @State private var seriesRows: [Appointment] = []
     @State private var showErrors = false
     @State private var busy = false
     @State private var saveFailed = false
@@ -29,9 +32,8 @@ struct AppointmentEditScreen: View {
                     AppointmentForm(
                         draft: draft,
                         errors: showErrors ? errors : [],
-                        adding: appointmentId == nil,
+                        seriesEdit: seriesEdit,
                         saved: saved,
-                        onDelete: { confirmDelete = true },
                         alarmPermission: $alarmPermission,
                         notificationPermission: $notificationPermission
                     )
@@ -48,6 +50,39 @@ struct AppointmentEditScreen: View {
                         if draft != opened { confirmLeave = true } else { dismiss() }
                     }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    if let saved {
+                        let archived = saved.archivedAt != nil
+                        let canArchive = saved.dayIn(.current) >= LocalDate.today
+                        Menu {
+                            if archived || canArchive {
+                                Button {
+                                    if saved.seriesId == nil {
+                                        toggleArchive(saved, archived: !archived)
+                                    } else {
+                                        seriesDialog = .archive(archived)
+                                    }
+                                } label: {
+                                    Label(archived ? "Arşivden çıkar" : "Arşive kaldır", image: "archive_fill")
+                                }
+                            }
+                            Button(role: .destructive) {
+                                if saved.seriesId == nil {
+                                    confirmDelete = true
+                                } else {
+                                    seriesDialog = .delete
+                                }
+                            } label: {
+                                Label("Randevuyu sil", image: "trash_fill")
+                            }
+                        } label: {
+                            Image("dots_three_bold")
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .accessibilityLabel("\(saved.title) için seçenekler")
+                    }
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 if draft != nil { saveBar(fixErrors: showErrors && !errors.isEmpty) }
@@ -62,25 +97,93 @@ struct AppointmentEditScreen: View {
         } message: {
             Text("Yaptığın değişiklikler silinir.")
         }
-        .sheet(isPresented: $confirmDelete) {
-            if let saved {
-                DeleteAppointmentSheet(
-                    appointment: saved,
-                    onCancel: { confirmDelete = false },
-                    onDelete: { later in
-                        confirmDelete = false
-                        delete(saved, later: later)
-                    }
-                )
-                .presentationDetents([.height(saved.seriesId == nil ? 240 : 330)])
-                .presentationBackground(Color(.background))
+        .alert("\(saved?.title ?? "Randevu") silinsin mi?", isPresented: $confirmDelete) {
+            Button("Sil", role: .destructive) {
+                if let saved { delete(saved, later: false) }
             }
+            Button("Vazgeç", role: .cancel) {}
+        } message: {
+            Text("Randevu listeden ve takvimden kaldırılır. Artık gitmeyeceksen silmek yerine arşive kaldırabilirsin; geçmiş kayıtları silinmez.")
+        }
+        .alert("Tekrar kapansın mı?", isPresented: $confirmStopRepeat) {
+            Button("Tekrarı kapat", role: .destructive) {
+                if let saved, let draft { stopRepeat(saved, draft) }
+            }
+            Button("Vazgeç", role: .cancel) {}
+        } message: {
+            Text("Bu randevu tek kalır, sonraki tekrarlanan randevular silinir.")
+        }
+        .sheet(item: $seriesDialog) { dialog in
+            seriesSheet(dialog)
         }
         .task { load() }
     }
 
+    private var seriesEdit: Bool {
+        saved?.seriesId != nil
+    }
+
     private var errors: Set<AppointmentError> {
-        draft?.errors() ?? []
+        draft?.errors(seriesEdit: seriesEdit) ?? []
+    }
+
+    @ViewBuilder
+    private func seriesSheet(_ dialog: EditDialog) -> some View {
+        if let saved {
+            switch dialog {
+            case .delete:
+                SeriesActionSheet(
+                    title: "\(saved.title) silinsin mi?",
+                    onlyLabel: "Yalnızca bunu sil",
+                    laterLabel: "Bunu ve sonrakileri sil",
+                    confirmLabel: "Sil",
+                    danger: true,
+                    onCancel: { seriesDialog = nil },
+                    onConfirm: { later in
+                        seriesDialog = nil
+                        delete(saved, later: later)
+                    }
+                )
+                .presentationDetents([.height(340), .large])
+                .presentationBackground(Color(.background))
+            case .archive(let archived):
+                SeriesActionSheet(
+                    title: archived ? "\(saved.title) arşivden çıkarılsın mı?" : "\(saved.title) arşivlensin mi?",
+                    onlyLabel: archived ? "Yalnızca bunu arşivden çıkar" : "Yalnızca bunu arşivle",
+                    laterLabel: archived ? "Bunu ve sonrakileri arşivden çıkar" : "Bunu ve sonrakileri arşivle",
+                    confirmLabel: archived ? "Arşivden çıkar" : "Arşive kaldır",
+                    onCancel: { seriesDialog = nil },
+                    onConfirm: { later in
+                        seriesDialog = nil
+                        toggleArchive(saved, archived: !archived, later: later)
+                    }
+                )
+                .presentationDetents([.height(360), .large])
+                .presentationBackground(Color(.background))
+            case .update:
+                SeriesActionSheet(
+                    title: "\(saved.title) güncellensin mi?",
+                    onlyLabel: "Yalnızca bunu güncelle",
+                    laterLabel: "Bunu ve sonrakileri güncelle",
+                    confirmLabel: "Kaydet",
+                    onCancel: { seriesDialog = nil },
+                    onConfirm: { later in
+                        seriesDialog = nil
+                        saveUpdate(saved, later: later)
+                    }
+                )
+                .presentationDetents([.height(340), .large])
+                .presentationBackground(Color(.background))
+            }
+        }
+    }
+
+    private func toggleArchive(_ appointment: Appointment, archived: Bool, later: Bool = false) {
+        do {
+            saved = try database.setArchived(appointment, archived: archived, later: later)
+        } catch {
+            actionFailed = true
+        }
     }
 
     private func saveBar(fixErrors: Bool) -> some View {
@@ -114,11 +217,34 @@ struct AppointmentEditScreen: View {
                 try Appointment.filter(Column("id") == appointmentId && Column("deletedAt") == nil).fetchOne(db)
             }
             guard let found else { return dismiss() }
+            let rows: [Appointment]
+            if let seriesId = found.seriesId {
+                rows = try database.series(seriesId)
+            } else {
+                rows = []
+            }
+            seriesRows = rows
             saved = found
-            draft = draftOf(found, zone: .current)
+            draft = draftOf(found, series: rows, zone: .current)
         } catch {
             assertionFailure("The appointment could not be read: \(error)")
             dismiss()
+        }
+    }
+
+    private func finish(saveFailedOnFailure: Bool = true, _ change: () throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        do {
+            try change()
+            dismiss()
+        } catch {
+            busy = false
+            if saveFailedOnFailure {
+                saveFailed = true
+            } else {
+                actionFailed = true
+            }
         }
     }
 
@@ -128,36 +254,82 @@ struct AppointmentEditScreen: View {
             showErrors = true
             return
         }
-        busy = true
-        do {
-            var current: Appointment?
-            if let appointmentId {
-                current = try database.queue.read { db in
-                    try Appointment.filter(Column("id") == appointmentId && Column("deletedAt") == nil).fetchOne(db)
-                }
-                guard current != nil else { return dismiss() }
+        if appointmentId == nil {
+            finish {
+                try database.save(draft.toRows(profileId: profileId, saved: nil, zone: .current, now: .now))
             }
-            try database.save(draft.toRows(profileId: profileId, saved: current, zone: .current, now: .now))
-            dismiss()
-        } catch {
-            busy = false
-            saveFailed = true
+            return
+        }
+        guard let saved else { return }
+        guard saved.seriesId != nil else {
+            finish {
+                try database.save(draft.toRows(profileId: profileId, saved: saved, zone: .current, now: .now))
+            }
+            return
+        }
+        if !draft.repeats {
+            if seriesRows.contains(where: { $0.startsAt > saved.startsAt }) {
+                confirmStopRepeat = true
+            } else {
+                stopRepeat(saved, draft)
+            }
+        } else {
+            let repeatChanged = opened.map { $0.everyDays != draft.everyDays || $0.count != draft.count } ?? false
+            if repeatChanged {
+                saveUpdate(saved, later: true)
+            } else {
+                seriesDialog = .update
+            }
+        }
+    }
+
+    private func stopRepeat(_ appointment: Appointment, _ draft: AppointmentDraft) {
+        guard let seriesId = appointment.seriesId else { return }
+        finish {
+            let now = Date.now
+            var row = draft.toRow(profileId: profileId, saved: appointment, zone: .current, now: now)
+            row.seriesId = nil
+            try database.replaceSeriesFrom(seriesId: seriesId, from: appointment.startsAt, rows: [row], now: now)
+        }
+    }
+
+    private func saveUpdate(_ appointment: Appointment, later: Bool) {
+        guard let draft, let seriesId = appointment.seriesId else { return }
+        finish {
+            let now = Date.now
+            if later {
+                try database.replaceSeriesFrom(
+                    seriesId: seriesId, from: appointment.startsAt,
+                    rows: draft.toRows(profileId: profileId, saved: appointment, zone: .current, now: now),
+                    now: now
+                )
+            } else {
+                try database.save([draft.toRow(profileId: profileId, saved: appointment, zone: .current, now: now)])
+            }
         }
     }
 
     private func delete(_ appointment: Appointment, later: Bool) {
-        guard !busy else { return }
-        busy = true
-        do {
+        finish(saveFailedOnFailure: false) {
             if later, let seriesId = appointment.seriesId {
                 try database.deleteSeries(from: seriesId, startsAt: appointment.startsAt)
             } else {
                 try database.delete(appointment)
             }
-            dismiss()
-        } catch {
-            busy = false
-            actionFailed = true
+        }
+    }
+}
+
+private enum EditDialog: Identifiable {
+    case delete
+    case archive(Bool)
+    case update
+
+    var id: String {
+        switch self {
+        case .delete: "delete"
+        case .archive(let archived): "archive-\(archived)"
+        case .update: "update"
         }
     }
 }
@@ -165,9 +337,8 @@ struct AppointmentEditScreen: View {
 private struct AppointmentForm: View {
     @Binding var draft: AppointmentDraft
     let errors: Set<AppointmentError>
-    let adding: Bool
+    let seriesEdit: Bool
     let saved: Appointment?
-    let onDelete: () -> Void
     @Binding var alarmPermission: AlarmManager.AuthorizationState
     @Binding var notificationPermission: UNAuthorizationStatus
 
@@ -178,8 +349,11 @@ private struct AppointmentForm: View {
         let needsAlarm = reminderKinds.contains(.alarm)
         let needsNotification = reminderKinds.contains(.notification)
         VStack(alignment: .leading, spacing: 28) {
+            if saved?.archivedAt != nil {
+                ArchivedNote()
+            }
             if saved?.seriesId != nil {
-                Text("Bu, tekrallanan randevulardan biri. Değişiklik yalnızca buna uygulanır, diğerleri aynı kalır.")
+                Text("Bu, tekrarlanan randevulardan biri. Değiştirirken yalnızca bunu ya da bundan sonrakileri seçebilirsin.")
                     .font(.figtree(.subheadline))
                     .foregroundStyle(Color(.secondaryText))
             }
@@ -211,16 +385,13 @@ private struct AppointmentForm: View {
                 ErrorText(error(.date))
                 TimeRow(time: $draft.time)
                 ErrorText(error(.time))
-                // A saved appointment stands on its own, so only a new one can repeat.
-                if adding {
-                    Toggle(isOn: $draft.repeats) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Düzenli tekrarlanıyor")
-                            Hint("Aşı ya da fizik tedavi gibi. Her biri ayrı randevu olarak eklenir.")
-                        }
+                Toggle(isOn: $draft.repeats) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Düzenli tekrarlanıyor")
+                        Hint("Aşı ya da fizik tedavi gibi. Her biri ayrı randevu olarak eklenir.")
                     }
-                    .padding(.vertical, 8)
                 }
+                .padding(.vertical, 8)
                 if draft.repeats {
                     TextInput(
                         label: "Kaç günde bir?", text: $draft.everyDays, limit: 3, allowed: isDigit,
@@ -231,7 +402,7 @@ private struct AppointmentForm: View {
                         label: "Toplam kaç randevu?", text: $draft.count, limit: 3, allowed: isDigit,
                         error: error(.count), keyboard: .numberPad
                     )
-                    if let last = draft.lastDate() {
+                    if let last = draft.lastDate(seriesEdit: seriesEdit) {
                         Text("Son randevu: \(last.display)")
                             .font(.figtree(.subheadline))
                             .foregroundStyle(Color(.secondaryText))
@@ -266,23 +437,13 @@ private struct AppointmentForm: View {
                     )
                 }
             }
-            if saved != nil {
-                Button(role: .destructive, action: onDelete) {
-                    Label { Text("Randevuyu sil") } icon: { Image("trash_fill") }
-                        .font(.figtree(.headline, .semibold))
-                        .foregroundStyle(Color(.error))
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            }
         }
         // UTC has no DST gaps, so picks never shift.
         .environment(\.timeZone, .gmt)
     }
 
     private func error(_ error: AppointmentError) -> String? {
-        errors.contains(error) ? error.message : nil
+        errors.contains(error) ? error.message(seriesEdit: seriesEdit) : nil
     }
 }
 
@@ -382,58 +543,27 @@ private struct PickRow: View {
     }
 }
 
-private struct DeleteAppointmentSheet: View {
-    let appointment: Appointment
-    let onCancel: () -> Void
-    let onDelete: (Bool) -> Void
-    @State private var later = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("\(appointment.title) silinsin mi?")
-                    .font(.figtree(.title3, .semibold))
-                    .accessibilityAddTraits(.isHeader)
-                if appointment.seriesId == nil {
-                    Text("Randevu listeden ve takvimden kaldırılır.")
-                        .font(.figtree(.subheadline))
-                        .foregroundStyle(Color(.secondaryText))
-                } else {
-                    ChoiceList(options: [false, true], selected: $later) {
-                        $0 ? "Bunu ve sonrakileri sil" : "Yalnızca bunu sil"
-                    }
-                }
-                HStack(spacing: 12) {
-                    Button(action: onCancel) {
-                        Text("Vazgeç")
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-                    Button(role: .destructive) { onDelete(later) } label: {
-                        Text("Sil")
-                            .foregroundStyle(Color(.onAccent))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color(.error))
-                }
-                .controlSize(.large)
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-}
-
 private extension AppointmentError {
-    var message: String {
+    func message(seriesEdit: Bool) -> String {
         switch self {
         case .title: "Ne randevusu olduğunu yaz."
         case .date: "Günü seç."
         case .time: "Saati seç."
         case .everyDays: "1 ile 365 arasında bir sayı yaz."
-        case .count: "2 ile 100 arasında bir sayı yaz."
+        case .count: seriesEdit ? "1 ile 100 arasında bir sayı yaz." : "2 ile 100 arasında bir sayı yaz."
         }
+    }
+}
+
+private struct ArchivedNote: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Image("archive_fill")
+            Text("Bu randevu arşivde: takvimde görünmez, kayıtları silinmez. Geri almak için sağ üstteki üç noktaya dokun.")
+                .font(.figtree(.subheadline))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.accentContainer), in: .rect(cornerRadius: 20))
     }
 }

@@ -37,7 +37,7 @@ struct CalendarScreen: View {
                     gridStart: gridStart,
                     dosesByDay: Dictionary(grouping: doses) { LocalDate($0.dose.at, in: zone) },
                     extrasByDay: Dictionary(grouping: extras) { LocalDate($0.event.occurredAt, in: zone) },
-                    appointmentsByDay: Dictionary(grouping: appointments) { $0.dayIn(zone) },
+                    appointmentsByDay: Dictionary(grouping: appointments.filter { $0.archivedAt == nil }) { $0.dayIn(zone) },
                     asNeeded: asNeededMedications(
                         today: today, medications: tables.medications, schedules: tables.schedules,
                         events: tables.events, now: now
@@ -50,7 +50,9 @@ struct CalendarScreen: View {
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .trailing, spacing: 8) {
                 if let appointments {
-                    let reminderKinds = appointments.filter { $0.startsAt > Date.now }.flatMap { $0.reminders }.map { $0.kind }
+                    let reminderKinds = appointments
+                        .filter { $0.archivedAt == nil && $0.startsAt > Date.now }
+                        .flatMap { $0.reminders }.map { $0.kind }
                     let needsAlarm = reminderKinds.contains(.alarm)
                     let needsNotification = reminderKinds.contains(.notification)
                     if (needsAlarm || needsNotification) && (needsAlarm ? alarmPermission != .authorized : true || needsNotification ? notificationPermission != .authorized : true) {
@@ -176,10 +178,30 @@ struct CalendarScreen: View {
                 ForEach(dayAppointments) { appointment in
                     AppointmentCard(
                         appointment: appointment,
-                        time: LocalTime(appointment.startsAt, in: zone).description
-                    ) {
-                        openForm = AppointmentFormTarget(appointmentId: appointment.id, date: nil)
-                    }
+                        time: LocalTime(appointment.startsAt, in: zone).description,
+                        canArchive: appointment.dayIn(zone) >= today,
+                        onTap: {
+                            openForm = AppointmentFormTarget(appointmentId: appointment.id, date: nil)
+                        },
+                        onArchiveChange: { archived, later in
+                            do {
+                                _ = try database.setArchived(appointment, archived: archived, later: later)
+                            } catch {
+                                failed = true
+                            }
+                        },
+                        onDelete: { later in
+                            do {
+                                if later, let seriesId = appointment.seriesId {
+                                    try database.deleteSeries(from: seriesId, startsAt: appointment.startsAt)
+                                } else {
+                                    try database.delete(appointment)
+                                }
+                            } catch {
+                                failed = true
+                            }
+                        }
+                    )
                 }
                 if doses.isEmpty && extras.isEmpty {
                     Text("Bu gün için planlı doz yok.").foregroundStyle(Color(.secondaryText))

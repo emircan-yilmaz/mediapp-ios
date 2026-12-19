@@ -142,6 +142,56 @@ struct DatabaseTests {
         }
     }
 
+    @Test func archivingAndReplacingASeriesStartsAtTheEditedRow() throws {
+        let database = try AppDatabase(DatabaseQueue())
+        let first = Appointment(
+            id: "a1", profileId: "p", seriesId: "a1", title: "Aşı", startsAt: now, createdAt: now, updatedAt: now
+        )
+        let second = Appointment(
+            id: "a2", profileId: "p", seriesId: "a1", title: "Aşı", startsAt: now + 7 * 86_400,
+            createdAt: now, updatedAt: now
+        )
+        let third = Appointment(
+            id: "a3", profileId: "p", seriesId: "a1", title: "Aşı", startsAt: now + 14 * 86_400,
+            createdAt: now, updatedAt: now
+        )
+        let other = Appointment(
+            id: "b1", profileId: "p", title: "Kontrol", startsAt: now + 86_400, createdAt: now, updatedAt: now
+        )
+        try database.save([first, second, third, other])
+
+        let archived = try database.setArchived(second, archived: true, later: true)
+        #expect(archived.archivedAt != nil)
+        try database.queue.read { db in
+            let a1 = try #require(try Appointment.fetchOne(db, key: "a1"))
+            let a2 = try #require(try Appointment.fetchOne(db, key: "a2"))
+            let a3 = try #require(try Appointment.fetchOne(db, key: "a3"))
+            let b1 = try #require(try Appointment.fetchOne(db, key: "b1"))
+            #expect(a1.archivedAt == nil)
+            #expect(a2.archivedAt != nil && a2.archivedAt == a3.archivedAt)
+            #expect(a2.updatedAt == a2.archivedAt && a3.updatedAt == a3.archivedAt)
+            #expect(b1.archivedAt == nil)
+        }
+
+        let later = now.addingTimeInterval(60)
+        var edited = second
+        edited.title = "Kontrol"
+        edited.updatedAt = later
+        try database.replaceSeriesFrom(seriesId: "a1", from: second.startsAt, rows: [edited], now: later)
+        try database.queue.read { db in
+            let a1 = try #require(try Appointment.fetchOne(db, key: "a1"))
+            let a2 = try #require(try Appointment.fetchOne(db, key: "a2"))
+            let a3 = try #require(try Appointment.fetchOne(db, key: "a3"))
+            let b1 = try #require(try Appointment.fetchOne(db, key: "b1"))
+            #expect(a1.deletedAt == nil && a1.title == "Aşı")
+            #expect(a2.deletedAt == nil && a2.title == "Kontrol" && a2.updatedAt == later)
+            #expect(a3.deletedAt == later && a3.updatedAt == later)
+            #expect(b1.deletedAt == nil)
+        }
+        let series = try database.series("a1")
+        #expect(series.map(\.id) == ["a1", "a2"])
+    }
+
     @Test func idsAreVersion7WithTheTimeFirst() throws {
         let id = newId()
         #expect(UUID(uuidString: id) != nil)

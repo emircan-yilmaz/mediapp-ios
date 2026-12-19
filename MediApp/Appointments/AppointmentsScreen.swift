@@ -20,7 +20,9 @@ struct AppointmentsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var appointments: [Appointment]?
     @State private var showPast = false
+    @State private var showArchive = false
     @State private var openForm: AppointmentFormTarget?
+    @State private var failed = false
 
     var body: some View {
         NavigationStack {
@@ -60,6 +62,7 @@ struct AppointmentsScreen: View {
                 notificationPermission: $notificationPermission
             )
         }
+        .alert("Yapılamadı. Bir daha dene.", isPresented: $failed) {}
         .task {
             do {
                 for try await rows in database.appointments() {
@@ -74,8 +77,10 @@ struct AppointmentsScreen: View {
     private func list(_ appointments: [Appointment]) -> some View {
         let zone = TimeZone.current
         let today = LocalDate(Date.now, in: zone)
-        let upcoming = appointments.filter { $0.dayIn(zone) >= today }
-        let past = appointments.filter { $0.dayIn(zone) < today }
+        let active = appointments.filter { $0.archivedAt == nil }
+        let archived = appointments.filter { $0.archivedAt != nil }
+        let upcoming = active.filter { $0.dayIn(zone) >= today }
+        let past = active.filter { $0.dayIn(zone) < today }
         return VStack(alignment: .leading, spacing: 8) {
             if upcoming.isEmpty {
                 Text("Yaklaşan randevun yok.")
@@ -96,6 +101,19 @@ struct AppointmentsScreen: View {
                     }
                 }
             }
+            if !archived.isEmpty {
+                Button(showArchive ? "Arşivi gizle" : "Arşivdeki randevular (\(archived.count))") {
+                    showArchive.toggle()
+                }
+                .font(.figtree(.headline, .semibold))
+                .foregroundStyle(.tint)
+                .frame(minHeight: 44)
+                if showArchive {
+                    ForEach(archived.reversed()) { appointment in
+                        card(appointment, today: today, zone: zone)
+                    }
+                }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -104,9 +122,31 @@ struct AppointmentsScreen: View {
     private func card(_ appointment: Appointment, today: LocalDate, zone: TimeZone) -> some View {
         AppointmentCard(
             appointment: appointment,
-            time: appointmentTime(appointment.startsAt, today: today, zone: zone)
-        ) {
-            openForm = AppointmentFormTarget(appointmentId: appointment.id, date: nil)
+            time: appointmentTime(appointment.startsAt, today: today, zone: zone),
+            canArchive: appointment.dayIn(zone) >= today,
+            onTap: {
+                openForm = AppointmentFormTarget(appointmentId: appointment.id, date: nil)
+            },
+            onArchiveChange: { archived, later in
+                attempt { _ = try database.setArchived(appointment, archived: archived, later: later) }
+            },
+            onDelete: { later in
+                attempt {
+                    if later, let seriesId = appointment.seriesId {
+                        try database.deleteSeries(from: seriesId, startsAt: appointment.startsAt)
+                    } else {
+                        try database.delete(appointment)
+                    }
+                }
+            }
+        )
+    }
+
+    private func attempt(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            failed = true
         }
     }
 }

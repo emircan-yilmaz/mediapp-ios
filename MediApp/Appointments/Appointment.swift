@@ -25,6 +25,8 @@ nonisolated struct Appointment: Codable, Equatable, Identifiable, FetchableRecor
     var notes: String? = nil
     var startsAt: Date
     var reminders: [AppointmentReminder] = []
+    // Archived appointments leave the calendar but keep their history.
+    var archivedAt: Date? = nil
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date? = nil
@@ -44,6 +46,7 @@ nonisolated func nearest(_ appointments: [Appointment], today: LocalDate, zone: 
 }
 
 nonisolated extension AppDatabase {
+    // All non-deleted appointments (including archived). Filtered in Swift like medications.
     func appointments() -> AsyncValueObservation<[Appointment]> {
         ValueObservation.tracking { db in
             try Appointment
@@ -63,6 +66,33 @@ nonisolated extension AppDatabase {
         }
     }
 
+    func series(_ seriesId: String) throws -> [Appointment] {
+        try queue.read { db in
+            try Appointment
+                .filter(Column("seriesId") == seriesId && Column("deletedAt") == nil)
+                .order(Column("startsAt"))
+                .fetchAll(db)
+        }
+    }
+
+    func setArchived(_ appointment: Appointment, archived: Bool, later: Bool = false) throws -> Appointment {
+        let now = Date.now
+        let archivedAt = archived ? now : nil
+        var saved = appointment
+        saved.archivedAt = archivedAt
+        saved.updatedAt = now
+        try queue.write { db in
+            if later, let seriesId = appointment.seriesId {
+                try Appointment
+                    .filter(Column("seriesId") == seriesId && Column("startsAt") >= appointment.startsAt && Column("deletedAt") == nil)
+                    .updateAll(db, Column("archivedAt").set(to: archivedAt), Column("updatedAt").set(to: now))
+            } else {
+                try saved.update(db)
+            }
+        }
+        return saved
+    }
+
     func delete(_ appointment: Appointment) throws {
         let now = Date.now
         var marked = appointment
@@ -76,6 +106,17 @@ nonisolated extension AppDatabase {
             try Appointment
                 .filter(Column("seriesId") == seriesId && Column("startsAt") >= startsAt && Column("deletedAt") == nil)
                 .updateAll(db, Column("deletedAt").set(to: now), Column("updatedAt").set(to: now))
+        }
+    }
+
+    func replaceSeriesFrom(seriesId: String, from: Date, rows: [Appointment], now: Date = .now) throws {
+        try queue.write { db in
+            try Appointment
+                .filter(Column("seriesId") == seriesId && Column("startsAt") >= from && Column("deletedAt") == nil)
+                .updateAll(db, Column("deletedAt").set(to: now), Column("updatedAt").set(to: now))
+            for row in rows {
+                try row.upsert(db)
+            }
         }
     }
 }

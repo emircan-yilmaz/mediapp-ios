@@ -9,7 +9,7 @@ nonisolated func appointmentNotificationIdentifiers(
 ) -> [String] {
     var ids: [String] = []
     let today = LocalDate(now, in: zone)
-    for appt in appointments where appt.dayIn(zone) >= today {
+    for appt in appointments where appt.archivedAt == nil && appt.dayIn(zone) >= today {
         for reminder in appt.reminders where reminder.kind == .notification {
             let fireAt = appt.startsAt.addingTimeInterval(-Double(reminder.minutesBefore) * 60)
             guard fireAt > now else { continue }
@@ -54,11 +54,12 @@ func scheduleAppointmentNotifications(
             .order(Column("startsAt"))
             .fetchAll(db)
     }
+    let active = appointments.filter { $0.archivedAt == nil }
     let now = Date.now
     let zone = TimeZone.current
 
     // Compute all alarm fire times for appointments (to suppress notification at same minute).
-    let alarmFireTimes: Set<Date> = Set(appointments.flatMap { appt in
+    let alarmFireTimes: Set<Date> = Set(active.flatMap { appt in
         appt.reminders
             .filter { $0.kind == .alarm }
             .map { appt.startsAt.addingTimeInterval(-Double($0.minutesBefore) * 60) }
@@ -69,13 +70,13 @@ func scheduleAppointmentNotifications(
         .filter { $0.identifier.hasSuffix("-notification") }
         .map(\.identifier)
 
-    let wantedIds = appointmentNotificationIdentifiers(appointments: appointments, now: now, zone: zone)
+    let wantedIds = appointmentNotificationIdentifiers(appointments: active, now: now, zone: zone)
 
     for id in existingIds where !wantedIds.contains(id) {
         notificationCenter.removePendingNotificationRequests(withIdentifiers: [id])
     }
 
-    for appt in appointments {
+    for appt in active {
         for reminder in appt.reminders where reminder.kind == .notification {
             let fireAt = appt.startsAt.addingTimeInterval(-Double(reminder.minutesBefore) * 60)
             guard fireAt > now else { continue }

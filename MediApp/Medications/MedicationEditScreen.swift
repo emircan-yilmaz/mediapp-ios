@@ -436,7 +436,7 @@ private struct ArchivedNote: View {
     var body: some View {
         HStack(spacing: 12) {
             Image("archive_fill")
-            Text("Bu ilaç arşivde: takvimde görünmez, kayıtları silinmez. Geri almak için sağ üstteki üç noktaya dokun.")
+            Text("Bu ilaç arşivde: geçmiş dozları takvimde kalır, yenileri görünmez. Kayıtları silinmez; geri almak için sağ üstteki üç noktaya dokun.")
                 .font(.figtree(.subheadline))
         }
         .padding(16)

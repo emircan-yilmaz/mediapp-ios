@@ -30,17 +30,18 @@ struct TodayScreen: View {
                     Text("Bugün").font(.figtree(.title, .semibold))
                 }
                 if let tables {
+                    let medications = tables.medications.filter { $0.archivedAt == nil }
                     list(
                         plannedDoses(
-                            from: today, to: today, medications: tables.medications, schedules: tables.schedules,
+                            from: today, to: today, medications: medications, schedules: tables.schedules,
                             events: tables.events, now: now, zone: zone
                         ),
                         asNeeded: asNeededMedications(
-                            today: today, medications: tables.medications, schedules: tables.schedules,
+                            today: today, medications: medications, schedules: tables.schedules,
                             events: tables.events, now: now
                         ),
                         next: nextDoses(
-                            after: today, medications: tables.medications, schedules: tables.schedules,
+                            after: today, medications: medications, schedules: tables.schedules,
                             events: tables.events, now: now, zone: zone
                         ),
                         today: today,
@@ -167,17 +168,30 @@ struct TodayScreen: View {
                 .foregroundStyle(Color(.secondaryText))
                 .accessibilityAddTraits(.isHeader)
             if let appointments {
-                let shown = nearest(appointments, today: today, zone: zone)
+                let active = appointments.filter { $0.archivedAt == nil }
+                let shown = nearest(active, today: today, zone: zone)
                 if shown.isEmpty {
                     Text("Yaklaşan randevun yok.")
                 }
                 ForEach(shown) { appointment in
                     AppointmentCard(
                         appointment: appointment,
-                        time: appointmentTime(appointment.startsAt, today: today, zone: zone)
-                    ) {
-                        appointmentSheet = .edit(appointment.id)
-                    }
+                        time: appointmentTime(appointment.startsAt, today: today, zone: zone),
+                        canArchive: appointment.dayIn(zone) >= today,
+                        onTap: { appointmentSheet = .edit(appointment.id) },
+                        onArchiveChange: { archived, later in
+                            attempt { _ = try database.setArchived(appointment, archived: archived, later: later) }
+                        },
+                        onDelete: { later in
+                            attempt {
+                                if later, let seriesId = appointment.seriesId {
+                                    try database.deleteSeries(from: seriesId, startsAt: appointment.startsAt)
+                                } else {
+                                    try database.delete(appointment)
+                                }
+                            }
+                        }
+                    )
                 }
             }
             Button { appointmentSheet = .all } label: {
@@ -225,6 +239,14 @@ struct TodayScreen: View {
     private func note(_ text: String) {
         saved = text
         AccessibilityNotification.Announcement(text).post()
+    }
+
+    private func attempt(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            failed = true
+        }
     }
 }
 
