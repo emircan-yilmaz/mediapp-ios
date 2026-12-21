@@ -90,6 +90,16 @@ nonisolated struct AppDatabase {
                 t.add(column: "archivedAt", .datetime)
             }
         }
+        migrator.registerMigration("v5") { db in
+            for table in ["medications", "schedules", "appointments"] {
+                try db.alter(table: table) { t in
+                    t.add(column: "serverUpdatedAt", .datetime)
+                }
+            }
+            try db.alter(table: "dose_events") { t in
+                t.add(column: "synced", .boolean).notNull().defaults(to: false)
+            }
+        }
         return migrator
     }
 }

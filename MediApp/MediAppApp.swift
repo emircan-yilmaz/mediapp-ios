@@ -7,8 +7,10 @@ import UserNotifications
 @main
 struct MediAppApp: App {
     private let database: AppDatabase
+    private let account: Account
+    private let sync: Sync
 
-    // Local profile until sign-up, which will have to move its rows to the backend's profile.
+    // This phone's profile; sync takes the account's profile from the URL, so the two may differ.
     private let profileId: String = {
         if let id = UserDefaults.standard.string(forKey: "profileId") { return id }
         let id = newId()
@@ -22,11 +24,13 @@ struct MediAppApp: App {
         }
         assert(UIFont(name: "Figtree-SemiBold", size: 17) != nil, "Figtree is not in the app bundle")
         database = .shared
+        account = Account()
+        sync = Sync(database: database, account: account, profileId: profileId)
     }
 
     var body: some Scene {
         WindowGroup {
-            Home(database: database, profileId: profileId)
+            Home(database: database, profileId: profileId, account: account, sync: sync)
                 .environment(\.locale, Locale(identifier: "tr"))
         }
     }
@@ -58,6 +62,8 @@ private enum HomeTab: CaseIterable {
 private struct Home: View {
     let database: AppDatabase
     let profileId: String
+    let account: Account
+    let sync: Sync
     @AppStorage("themeMode") private var themeMode = ThemeMode.system
     @State private var tab = HomeTab.today
     @State private var ringingWindow = RingingAlarmWindow()
@@ -84,7 +90,7 @@ private struct Home: View {
                             MedicationsScreen(database: database, profileId: profileId, alarmPermission: $alarmPermission, notificationPermission: $notificationPermission)
                         }
                         if t == .profile {
-                            ProfileScreen(themeMode: $themeMode)
+                            ProfileScreen(themeMode: $themeMode, account: account, sync: sync)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -144,8 +150,13 @@ private struct Home: View {
                 assertionFailure("The appointments for notifications could not be read: \(error)")
             }
         }
+        .task {
+            sync.request()
+            await sync.watch()
+        }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
+            sync.request()
             // Rung alarms free up slots, and the time zone may have changed.
             syncAlarms(database)
             // Alarms may have been allowed in Settings meanwhile.

@@ -15,4 +15,5 @@ nonisolated struct Schedule: Codable, Equatable, FetchableRecord, PersistableRec
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
+    var serverUpdatedAt: Date?
 }

@@ -18,6 +18,8 @@ nonisolated struct Medication: Codable, Equatable, Identifiable, FetchableRecord
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
+    // updatedAt of the copy the server has; while the two differ, an edit waits to be sent.
+    var serverUpdatedAt: Date?
 }
 
 // Raw values are the API's names, don't rename.

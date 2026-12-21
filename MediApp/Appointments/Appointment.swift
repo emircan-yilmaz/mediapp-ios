@@ -30,6 +30,7 @@ nonisolated struct Appointment: Codable, Equatable, Identifiable, FetchableRecor
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date? = nil
+    var serverUpdatedAt: Date? = nil
 }
 
 nonisolated extension Appointment {

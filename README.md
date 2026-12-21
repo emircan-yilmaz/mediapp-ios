@@ -21,6 +21,7 @@ The Android app is further along, and this one follows it in the same order:
 - The calendar: a month view with a mark for each day, the chosen day's planned and off-plan doses, and as-needed medications with their next allowed time and a Taken button
 - Reminders with AlarmKit, so they ring through silent mode and Focus: an alarm for each of the next 30 moments with a dose due, titled with the medication's name, a Live Activity with Stop and Taken buttons on the lock screen and in the Dynamic Island, and a full-screen page in the app for an alarm that rings while it is open
 - Answering an alarm with Taken, on the alarm itself too: it records the doses as taken and stops the alarm without opening the app
+- An optional account on the Profile tab, with email and password. Signed in, the phone's records sync with the backend, as in the Android app; the sign-in is kept in the Keychain, on this device only
 
 
 The app is meant to work fully without an account. Reminders are set on the phone so they fire without a connection; the backend is there for backup, syncing between devices and, later on, sharing with family.
@@ -35,7 +36,7 @@ xcodebuild build -project MediApp.xcodeproj -scheme MediApp -destination 'platfo
 
 The tests use Swift Testing. Run them with Cmd+U in Xcode, or with `xcodebuild test` and the same arguments.
 
-The app runs on iPhone with iOS 26 and newer.
+The app runs on iPhone with iOS 26 and newer. Sign-in and sync talk to the API at `http://localhost:5080`, which the simulator reaches on the Mac.
 
 ## The fixtures folder
 

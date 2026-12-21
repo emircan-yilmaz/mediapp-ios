@@ -17,6 +17,7 @@ nonisolated struct DoseEvent: Codable, Equatable, FetchableRecord, PersistableRe
     var recordedByUserId: String?
     var source: DoseEventSource
     var createdAt: Date
+    var synced = false
 }
 
 // Raw values are the API's names, don't rename.
