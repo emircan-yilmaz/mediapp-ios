@@ -1,5 +1,5 @@
 {
-  "description": "Pazartesi, çarşamba, cuma 09:00 (1 = pazartesi)",
+  "description": "Monday, Wednesday and Friday at 09:00 (1 = Monday)",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

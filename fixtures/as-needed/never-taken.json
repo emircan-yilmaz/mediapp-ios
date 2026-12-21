@@ -1,5 +1,5 @@
 {
-  "description": "Hiç alınmamış ilaç hemen alınabilir",
+  "description": "A medication never taken can be taken right away",
   "rule": {
     "kind": "asNeeded",
     "minHoursBetween": 6,

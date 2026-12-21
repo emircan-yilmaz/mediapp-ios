@@ -1,5 +1,5 @@
 {
-  "description": "Aradaki süre dolunca yeniden alınabilir",
+  "description": "Can be taken again once the gap has passed",
   "rule": {
     "kind": "asNeeded",
     "minHoursBetween": 6,

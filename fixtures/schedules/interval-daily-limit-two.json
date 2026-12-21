@@ -1,5 +1,5 @@
 {
-  "description": "8 saatte bir, günde 2 doz: gece dozu planlanmaz",
+  "description": "Every 8 hours, 2 doses a day: no night dose is planned",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

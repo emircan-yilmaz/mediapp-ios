@@ -1,5 +1,5 @@
 {
-  "description": "Her geç doz kendinden sonrakileri kaydırır",
+  "description": "Each late dose moves the ones after it",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

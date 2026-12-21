@@ -1,5 +1,5 @@
 {
-  "description": "Üç günlük sayım sorgunun değil zamanlamanın başlangıcından yapılır",
+  "description": "Every 3 days counts from the schedule's start, not the query's",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

@@ -1,5 +1,5 @@
 {
-  "description": "08:00 ve 13:20'de alınan Parol, 16:00'da: en erken 19:20",
+  "description": "Parol taken at 08:00 and 13:20, at 16:00: 19:20 at the earliest",
   "rule": {
     "kind": "asNeeded",
     "minHoursBetween": 6,

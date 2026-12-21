@@ -1,5 +1,5 @@
 {
-  "description": "Tam 24 saat önceki doz artık sayılmaz",
+  "description": "A dose exactly 24 hours ago no longer counts",
   "rule": {
     "kind": "asNeeded",
     "minHoursBetween": 1,

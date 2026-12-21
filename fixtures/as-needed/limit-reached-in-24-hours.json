@@ -1,5 +1,5 @@
 {
-  "description": "24 saatte 4 doz dolunca en eski doz 24 saatin dışına çıkana kadar beklenir",
+  "description": "With 4 doses in 24 hours, the next waits until the oldest leaves the 24 hours",
   "rule": {
     "kind": "asNeeded",
     "minHoursBetween": 4,

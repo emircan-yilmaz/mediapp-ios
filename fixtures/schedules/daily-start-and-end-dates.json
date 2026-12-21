@@ -1,5 +1,5 @@
 {
-  "description": "Başlangıç ve bitiş tarihi sorgu aralığını daraltır (ikisi de dahil)",
+  "description": "The start and end dates narrow the queried range (both inclusive)",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-03",

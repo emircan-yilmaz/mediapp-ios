@@ -1,5 +1,5 @@
 {
-  "description": "Yaz saatine geçişte olmayan 02:30, 03:30'a kayar",
+  "description": "02:30 doesn't exist when clocks go forward, so it moves to 03:30",
   "timeZone": "Europe/Berlin",
   "schedule": {
     "startDate": "2026-03-27",

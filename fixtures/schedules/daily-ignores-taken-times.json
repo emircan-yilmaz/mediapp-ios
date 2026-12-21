@@ -1,5 +1,5 @@
 {
-  "description": "Saati sabit kurallarda geç alınan doz sonrakini kaydırmaz",
+  "description": "With fixed times, a late dose doesn't move the next one",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

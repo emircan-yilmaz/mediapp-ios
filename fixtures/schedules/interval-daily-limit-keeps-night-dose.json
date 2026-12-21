@@ -1,5 +1,5 @@
 {
-  "description": "8 saatte bir, günde 3 doz: 04:00 dozu da planlanır",
+  "description": "Every 8 hours, 3 doses a day: the 04:00 dose is planned too",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

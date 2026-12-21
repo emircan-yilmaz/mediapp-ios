@@ -1,5 +1,5 @@
 {
-  "description": "12 saatte bir: 08:00 dozu 10:00'da alınınca sıradaki 22:00 olur",
+  "description": "Every 12 hours: the 08:00 dose taken at 10:00 makes the next one 22:00",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

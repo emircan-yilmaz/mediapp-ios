@@ -1,5 +1,5 @@
 {
-  "description": "Saat aralığı gerçek geçen süredir; yaz saatinde saat bir ileri kayar",
+  "description": "An interval is real elapsed time; when clocks go forward the clock time moves an hour ahead",
   "timeZone": "Europe/Berlin",
   "schedule": {
     "startDate": "2026-03-28",

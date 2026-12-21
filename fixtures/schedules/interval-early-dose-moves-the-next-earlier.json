@@ -1,5 +1,5 @@
 {
-  "description": "Erken alınan doz da sonrakini öne çeker",
+  "description": "A dose taken early moves the next one earlier too",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

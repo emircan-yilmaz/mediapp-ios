@@ -1,5 +1,5 @@
 {
-  "description": "Her gün 08:00 ve 20:00",
+  "description": "Every day at 08:00 and 20:00",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

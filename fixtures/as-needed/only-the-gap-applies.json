@@ -1,5 +1,5 @@
 {
-  "description": "Yalnızca iki doz arası süre girilmiş: 24 saatte kaç doz alındığına bakılmaz",
+  "description": "Only the gap between doses entered: the count in 24 hours doesn't matter",
   "rule": {
     "kind": "asNeeded",
     "minHoursBetween": 4

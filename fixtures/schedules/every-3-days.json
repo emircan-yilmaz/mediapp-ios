@@ -1,5 +1,5 @@
 {
-  "description": "Üç günde bir 10:00",
+  "description": "Every 3 days at 10:00",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

@@ -1,5 +1,5 @@
 {
-  "description": "Yalnızca 24 saatteki üst sınır girilmiş: sınır dolunca en eski doz çıkana kadar beklenir",
+  "description": "Only the 24-hour limit entered: once it is reached, the next waits until the oldest dose leaves",
   "rule": {
     "kind": "asNeeded",
     "maxPerDay": 4

@@ -1,5 +1,5 @@
 {
-  "description": "Hem ara hem sınır varsa geç olanı geçerli",
+  "description": "With both a gap and a daily limit, the later of the two applies",
   "rule": {
     "kind": "asNeeded",
     "minHoursBetween": 6,

@@ -1,5 +1,5 @@
 {
-  "description": "Gerektiğinde alınan ilacın planlı dozu yok",
+  "description": "A medication taken when needed has no planned doses",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

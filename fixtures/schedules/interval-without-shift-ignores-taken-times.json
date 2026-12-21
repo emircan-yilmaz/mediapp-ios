@@ -1,5 +1,5 @@
 {
-  "description": "shiftOnLateDose kapalıysa plan kaymaz",
+  "description": "With shiftOnLateDose off the plan doesn't move",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

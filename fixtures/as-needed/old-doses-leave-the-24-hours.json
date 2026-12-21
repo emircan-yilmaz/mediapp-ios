@@ -1,5 +1,5 @@
 {
-  "description": "24 saatten eski doz sayılmaz",
+  "description": "A dose older than 24 hours doesn't count",
   "rule": {
     "kind": "asNeeded",
     "minHoursBetween": 4,

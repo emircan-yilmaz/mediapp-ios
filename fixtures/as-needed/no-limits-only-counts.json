@@ -1,5 +1,5 @@
 {
-  "description": "Sınır girilmemiş: yalnızca son doz ve son 24 saatteki sayı, 'alabilirsin' denmez",
+  "description": "No limits entered: only the last dose and the count in the last 24 hours, never 'you can take it'",
   "rule": {
     "kind": "asNeeded"
   },

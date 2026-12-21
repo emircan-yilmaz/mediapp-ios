@@ -1,5 +1,5 @@
 {
-  "description": "Bir aralıktan fazla erken alınan doz planı geriye götüremez",
+  "description": "A dose taken more than one interval early can't move the plan backwards",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",

@@ -1,5 +1,5 @@
 {
-  "description": "8 saatte bir, ilk doz 07:00; doz gece yarısını geçer",
+  "description": "Every 8 hours, first dose at 07:00; doses run past midnight",
   "timeZone": "Europe/Istanbul",
   "schedule": {
     "startDate": "2026-12-01",
