@@ -55,7 +55,7 @@ struct CalendarScreen: View {
                         .flatMap { $0.reminders }.map { $0.kind }
                     let needsAlarm = reminderKinds.contains(.alarm)
                     let needsNotification = reminderKinds.contains(.notification)
-                    if (needsAlarm || needsNotification) && (needsAlarm ? alarmPermission != .authorized : true || needsNotification ? notificationPermission != .authorized : true) {
+                    if (needsAlarm && alarmPermission != .authorized) || (needsNotification && notificationPermission != .authorized) {
                         AlarmPermissionCard(
                             permission: $alarmPermission,
                             notificationPermission: $notificationPermission,

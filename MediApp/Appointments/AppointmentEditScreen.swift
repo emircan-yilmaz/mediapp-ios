@@ -428,7 +428,7 @@ private struct AppointmentForm: View {
                     }
                 }
                 Hint("Alarm, telefon sessizde olsa da çalar. Bildirim, mesaj gibi bir kez gelir.")
-                if (needsAlarm || needsNotification) && (needsAlarm ? alarmPermission != .authorized : false || needsNotification ? notificationPermission != .authorized : false) {
+                if (needsAlarm && alarmPermission != .authorized) || (needsNotification && notificationPermission != .authorized) {
                     AlarmPermissionCard(
                         permission: $alarmPermission,
                         notificationPermission: $notificationPermission,
