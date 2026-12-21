@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+import UserNotifications
 @testable import MediApp
 
 struct PlannedDosesTests {
@@ -263,7 +264,8 @@ struct DoseAlarmsTests {
     @Test func dosesDueAtTheSameMomentRingAsOneAlarm() {
         var beloc = medication("b", "Beloc")
         beloc.strength = "50 mg"
-        let alarms = doseAlarms(
+        let alarms = appointmentAlarms(
+            appointments: [],
             medications: [beloc, medication("c", "Coraspin")],
             schedules: [daily("b", of: "b", hours: [8, 20]), daily("c", of: "c", hours: [8])],
             events: [],
@@ -337,10 +339,10 @@ struct DoseAlarmsTests {
     }
 
     @Test func anAlarmKeepsItsIdUntilWhatItShowsChanges() {
-        func alarm(name: String = "Beloc", hour: Int = 8) -> DoseAlarm? {
-            doseAlarms(
-                medications: [medication("m", name)], schedules: [daily("m", of: "m", hours: [hour])], events: [],
-                now: at(2, 7), zone: zone
+        func alarm(name: String = "Beloc", hour: Int = 8) -> AppointmentAlarm? {
+            appointmentAlarms(
+                appointments: [], medications: [medication("m", name)], schedules: [daily("m", of: "m", hours: [hour])],
+                events: [], now: at(2, 7), zone: zone
             ).first
         }
 
@@ -352,9 +354,11 @@ struct DoseAlarmsTests {
     @Test func aRingingAlarmIsTheOneThatWasSet() {
         let medications = [medication("b", "Beloc"), medication("c", "Coraspin")]
         let schedules = [daily("b", of: "b", hours: [8, 20]), daily("c", of: "c", hours: [8])]
-        let set = doseAlarms(medications: medications, schedules: schedules, events: [], now: at(2, 7), zone: zone)
-        let ringing = doseAlarm(
-            ringingAt: at(2, 8), medications: medications, schedules: schedules, events: [], zone: zone
+        let set = appointmentAlarms(
+            appointments: [], medications: medications, schedules: schedules, events: [], now: at(2, 7), zone: zone
+        )
+        let ringing = appointmentAlarm(
+            ringingAt: at(2, 8), appointments: [], medications: medications, schedules: schedules, events: [], zone: zone
         )
 
         #expect(ringing == set.first)
@@ -364,8 +368,11 @@ struct DoseAlarmsTests {
     @Test func aRingingAlarmLeavesOutWhatWasAnswered() {
         let medications = [medication("b", "Beloc"), medication("c", "Coraspin")]
         let schedules = [daily("b", of: "b", hours: [8]), daily("c", of: "c", hours: [8])]
-        func ringing(_ events: [DoseEvent]) -> DoseAlarm? {
-            doseAlarm(ringingAt: at(2, 8), medications: medications, schedules: schedules, events: events, zone: zone)
+        func ringing(_ events: [DoseEvent]) -> AppointmentAlarm? {
+            appointmentAlarm(
+                ringingAt: at(2, 8), appointments: [], medications: medications, schedules: schedules, events: events,
+                zone: zone
+            )
         }
 
         #expect(ringing([event("b", for: at(2, 8), .taken, at(2, 7, 50))])?.title == "Coraspin · 1 tablet")
@@ -382,8 +389,8 @@ struct DoseAlarmsTests {
             for row in medications { try row.insert(db) }
             for row in schedules { try row.insert(db) }
         }
-        let alarm = try #require(doseAlarm(
-            ringingAt: at(2, 8), medications: medications, schedules: schedules, events: [], zone: zone
+        let alarm = try #require(appointmentAlarm(
+            ringingAt: at(2, 8), appointments: [], medications: medications, schedules: schedules, events: [], zone: zone
         ))
 
         try database.answer(alarm.doses, .taken, source: .notification)
@@ -400,11 +407,6 @@ struct DoseAlarmsTests {
     }
 }
 
-// Helper to create a schedule with a specific time (hour, minute)
-private func scheduleAt(_ id: String, of medicationId: String, hour: Int, minute: Int) -> Schedule {
-    schedule(id, of: medicationId, .daily(.init(times: [LocalTime(hour: hour, minute: minute)])))
-}
-
 struct AppointmentAlarmsTests {
     @Test func doseAndAppointmentAtSameTimeMergeIntoOneAlarm() {
         var beloc = medication("b", "Beloc")
@@ -419,22 +421,20 @@ struct AppointmentAlarmsTests {
         let alarms = appointmentAlarms(
             appointments: [appt],
             medications: [beloc],
-            schedules: [scheduleAt("b", of: "b", hour: 14, minute: 0)],
+            schedules: [daily("b", of: "b", hours: [14])],
             events: [],
             now: at(2, 7), zone: zone
         )
 
-        // Should have 30 alarms (one per day for 30 days), first one merged
         #expect(alarms.count == 30)
         #expect(alarms[0].at == at(2, 14, 0))
-        #expect(alarms[0].hasDoses == true)
+        #expect(alarms[0].hasDoses)
         #expect(alarms[0].appointments.count == 1)
         #expect(alarms[0].appointments[0].title == "Göz kontrolü")
         #expect(alarms[0].doses.count == 1)
         #expect(alarms[0].title.contains("Beloc 50 mg"))
         #expect(alarms[0].title.contains("Randevun var: Göz kontrolü"))
-        // Subsequent alarms should only have doses
-        #expect(alarms[1].hasDoses == true)
+        #expect(alarms[1].hasDoses)
         #expect(alarms[1].appointments.isEmpty)
     }
 
@@ -455,7 +455,7 @@ struct AppointmentAlarmsTests {
         )
 
         #expect(alarms.count == 1)
-        #expect(alarms[0].hasDoses == false)
+        #expect(!alarms[0].hasDoses)
         #expect(alarms[0].appointments.count == 1)
         #expect(alarms[0].title == "Randevun var: Göz kontrolü")
     }
@@ -476,13 +476,62 @@ struct AppointmentAlarmsTests {
         )
 
         #expect(alarms.isEmpty)
-        #expect(appointmentNotificationIdentifiers(appointments: [appt], now: at(2, 7), zone: zone).isEmpty)
+        #expect(appointmentNotifications(appointments: [appt], now: at(2, 7)).isEmpty)
+    }
+
+    @Test func aNotificationIsLeftOutWhenAnAlarmRingsAtTheSameMinute() {
+        let sameMinute = Appointment(
+            id: "a1", profileId: "p", title: "Göz kontrolü", startsAt: at(3, 14, 30),
+            reminders: [
+                AppointmentReminder(minutesBefore: 60, kind: .alarm),
+                AppointmentReminder(minutesBefore: 60, kind: .notification),
+            ],
+            createdAt: epoch, updatedAt: epoch
+        )
+        let dayBefore = Appointment(
+            id: "a2", profileId: "p", title: "Diş", startsAt: at(3, 9),
+            reminders: [AppointmentReminder(minutesBefore: 1440, kind: .notification)],
+            createdAt: epoch, updatedAt: epoch
+        )
+
+        let notifications = appointmentNotifications(appointments: [sameMinute, dayBefore], now: at(2, 7))
+
+        #expect(notifications.map(\.id) == ["a2-1440-notification"])
+        #expect(notifications.map(\.at) == [at(2, 9)])
+    }
+
+    @Test func atMost64NotificationsAreSetTheSoonestFirst() {
+        let weekly = (0..<70).map { week in
+            Appointment(
+                id: "a\(week)", profileId: "p", title: "Fizik tedavi",
+                startsAt: at(3, 10).addingTimeInterval(Double(69 - week) * 7 * 24 * 3600),
+                reminders: [AppointmentReminder(minutesBefore: 60, kind: .notification)],
+                createdAt: epoch, updatedAt: epoch
+            )
+        }
+
+        let notifications = appointmentNotifications(appointments: weekly, now: at(2, 7))
+
+        #expect(notifications.count == 64)
+        #expect(notifications.first?.at == at(3, 9))
+    }
+
+    @Test func aNotificationGivesTheDateAndTimeOfTheAppointment() {
+        let appt = Appointment(
+            id: "a1", profileId: "p", title: "Göz kontrolü", location: "Acıbadem", startsAt: at(11, 14, 30),
+            reminders: [AppointmentReminder(minutesBefore: 60, kind: .notification)],
+            createdAt: epoch, updatedAt: epoch
+        )
+
+        let content = appointmentNotificationContent(for: appt, zone: zone)
+
+        #expect(content.title == "Göz kontrolü")
+        #expect(content.body == "11 Aralık Cuma · 14:30\nAcıbadem")
     }
 
     @Test func appointmentWith30MinReminderMatchesDoseAtSameTime() {
         var beloc = medication("b", "Beloc")
         beloc.strength = "50 mg"
-        // Appointment at 14:30 with 30 min reminder -> fires at 14:00
         let appt = Appointment(
             id: "a1", profileId: "p", seriesId: nil, title: "Diş kontrolü",
             location: nil, notes: nil,
@@ -493,18 +542,17 @@ struct AppointmentAlarmsTests {
         let alarms = appointmentAlarms(
             appointments: [appt],
             medications: [beloc],
-            schedules: [scheduleAt("b", of: "b", hour: 14, minute: 0)],
+            schedules: [daily("b", of: "b", hours: [14])],
             events: [],
             now: at(2, 7), zone: zone
         )
 
-        // 30 alarms (one per day), first one merged
         #expect(alarms.count == 30)
         #expect(alarms[0].at == at(2, 14, 0))
-        #expect(alarms[0].hasDoses == true)
+        #expect(alarms[0].hasDoses)
         #expect(alarms[0].appointments.count == 1)
         #expect(alarms[0].title.contains("Randevun var: Diş kontrolü"))
-        #expect(alarms[1].hasDoses == true)
+        #expect(alarms[1].hasDoses)
         #expect(alarms[1].appointments.isEmpty)
     }
 }

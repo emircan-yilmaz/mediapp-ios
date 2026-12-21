@@ -10,22 +10,6 @@ nonisolated let maxAlarms = 30
 nonisolated struct DoseAlarm: Equatable {
     let at: Date
     let doses: [PlannedDose]
-
-    var title: String {
-        let names = doses.map { [$0.medication.name, $0.medication.strength].compactMap(\.self).joined(separator: " ") }
-        guard names.count == 1, let schedule = doses.first?.dose.schedule else {
-            return names.joined(separator: ", ")
-        }
-        return "\(names[0]) · \(formatAmount(schedule.doseAmount)) \(schedule.doseUnit)"
-    }
-
-    var id: UUID {
-        let content = [alarmVersion, at.timeIntervalSince1970.description, title] + doses.map(\.dose.schedule.id)
-        let hash = Array(SHA256.hash(data: Data(content.joined(separator: "\n").utf8)))
-        var uuid = UUID().uuid
-        withUnsafeMutableBytes(of: &uuid) { $0.copyBytes(from: hash[..<16]) }
-        return UUID(uuid: uuid)
-    }
 }
 
 nonisolated struct AppointmentAlarm: Equatable {
@@ -34,27 +18,15 @@ nonisolated struct AppointmentAlarm: Equatable {
     var doses: [PlannedDose]
 
     var title: String {
-        if !doses.isEmpty && !appointments.isEmpty {
-            // Both doses and appointments at the same time: show both (like Android: "İlaç saati geldi · Randevun var")
-            let doseNames = doses.map { [$0.medication.name, $0.medication.strength].compactMap(\.self).joined(separator: " ") }
-            let doseTitle: String
-            if doseNames.count == 1, let schedule = doses.first?.dose.schedule {
-                doseTitle = "\(doseNames[0]) · \(formatAmount(schedule.doseAmount)) \(schedule.doseUnit)"
-            } else {
-                doseTitle = doseNames.joined(separator: ", ")
-            }
-            let apptTitle = appointments.map(\.title).joined(separator: ", ")
-            return "\(doseTitle) · Randevun var: \(apptTitle)"
-        } else if !doses.isEmpty {
-            let names = doses.map { [$0.medication.name, $0.medication.strength].compactMap(\.self).joined(separator: " ") }
-            guard names.count == 1, let schedule = doses.first?.dose.schedule else {
-                return names.joined(separator: ", ")
-            }
-            return "\(names[0]) · \(formatAmount(schedule.doseAmount)) \(schedule.doseUnit)"
-        } else {
-            let names = appointments.map(\.title)
-            return "Randevun var: \(names.joined(separator: ", "))"
+        let names = doses.map { [$0.medication.name, $0.medication.strength].compactMap(\.self).joined(separator: " ") }
+        var doseTitle = names.joined(separator: ", ")
+        if names.count == 1, let schedule = doses.first?.dose.schedule {
+            doseTitle += " · \(formatAmount(schedule.doseAmount)) \(schedule.doseUnit)"
         }
+        let appointmentTitle = "Randevun var: " + appointments.map(\.title).joined(separator: ", ")
+        if appointments.isEmpty { return doseTitle }
+        if doses.isEmpty { return appointmentTitle }
+        return "\(doseTitle) · \(appointmentTitle)"
     }
 
     var hasDoses: Bool {
@@ -137,22 +109,6 @@ nonisolated func appointmentAlarms(
         .map { $0 }
 }
 
-nonisolated func doseAlarm(
-    ringingAt at: Date,
-    medications: [Medication],
-    schedules: [Schedule],
-    events: [DoseEvent],
-    zone: TimeZone
-) -> DoseAlarm? {
-    let day = LocalDate(at, in: zone)
-    let doses = plannedDoses(
-        from: day, to: day, medications: medications, schedules: schedules, events: events,
-        now: at.addingTimeInterval(-1), zone: zone
-    )
-    .filter { $0.dose.at == at && $0.status == .upcoming }
-    return doses.isEmpty ? nil : DoseAlarm(at: at, doses: doses)
-}
-
 nonisolated func appointmentAlarm(
     ringingAt at: Date,
     appointments: [Appointment],
@@ -162,19 +118,19 @@ nonisolated func appointmentAlarm(
     zone: TimeZone
 ) -> AppointmentAlarm? {
     let day = LocalDate(at, in: zone)
-    let doseAlarmsList = doseAlarms(
-        medications: medications, schedules: schedules, events: events, now: at.addingTimeInterval(-1), zone: zone
+    let doses = plannedDoses(
+        from: day, to: day, medications: medications, schedules: schedules, events: events,
+        now: at.addingTimeInterval(-1), zone: zone
     )
-    let doseAlarm = doseAlarmsList.first { $0.at == at }
-
+    .filter { $0.dose.at == at && $0.status == .upcoming }
     let appts = appointments.filter { appt in
         appt.archivedAt == nil && appt.reminders.contains { reminder in
             reminder.kind == .alarm && appt.startsAt.addingTimeInterval(-Double(reminder.minutesBefore) * 60) == at
         }
     }
 
-    if appts.isEmpty && doseAlarm == nil { return nil }
-    return AppointmentAlarm(at: at, appointments: appts, doses: doseAlarm?.doses ?? [])
+    if appts.isEmpty && doses.isEmpty { return nil }
+    return AppointmentAlarm(at: at, appointments: appts, doses: doses)
 }
 
 @discardableResult

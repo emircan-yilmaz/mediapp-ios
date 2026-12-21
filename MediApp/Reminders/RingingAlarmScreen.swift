@@ -32,7 +32,7 @@ struct RingingAlarmScreen: View {
                     .multilineTextAlignment(.center)
             }
             Spacer()
-            if hasDoses {
+            if ringing?.hasDoses == true {
                 Button {
                     Task {
                         do {
@@ -96,60 +96,26 @@ struct RingingAlarmScreen: View {
         }
     }
 
-    private var title: String? {
-        guard let tables, let appointments else { return nil }
-        guard case .fixed(let at) = alarm.schedule,
-              let ringing = appointmentAlarm(
-                  ringingAt: at,
-                  appointments: appointments,
-                  medications: tables.medications,
-                  schedules: tables.schedules,
-                  events: tables.events,
-                  zone: .current
-              )
-        else { return "İlaç saati" }
-        return ringing.title
+    private var ringing: AppointmentAlarm? {
+        guard let tables, let appointments, case .fixed(let at) = alarm.schedule else { return nil }
+        return appointmentAlarm(
+            ringingAt: at, appointments: appointments, medications: tables.medications, schedules: tables.schedules,
+            events: tables.events, zone: .current
+        )
     }
 
-    private var hasDoses: Bool {
-        guard let tables, let appointments else { return false }
-        guard case .fixed(let at) = alarm.schedule,
-              let ringing = appointmentAlarm(
-                  ringingAt: at,
-                  appointments: appointments,
-                  medications: tables.medications,
-                  schedules: tables.schedules,
-                  events: tables.events,
-                  zone: .current
-              )
-        else { return false }
-        return ringing.hasDoses
+    private var title: String? {
+        guard tables != nil, appointments != nil else { return nil }
+        return ringing?.title ?? "İlaç saati"
     }
 
     private var subtitle: String? {
-        guard let tables, let appointments else { return nil }
-        guard case .fixed(let at) = alarm.schedule,
-              let ringing = appointmentAlarm(
-                  ringingAt: at,
-                  appointments: appointments,
-                  medications: tables.medications,
-                  schedules: tables.schedules,
-                  events: tables.events,
-                  zone: .current
-              )
-        else { return nil }
-
-        if ringing.hasDoses && !ringing.appointments.isEmpty {
-            let doseNames = ringing.doses.map { [$0.medication.name, $0.medication.strength].compactMap(\.self).joined(separator: " ") }.joined(separator: ", ")
-            let apptNames = ringing.appointments.map(\.title).joined(separator: ", ")
-            return "\(doseNames) · \(apptNames)"
-        } else if !ringing.appointments.isEmpty {
-            return ringing.appointments.map(\.title).joined(separator: ", ")
-        } else if ringing.hasDoses {
-            let doseNames = ringing.doses.map { [$0.medication.name, $0.medication.strength].compactMap(\.self).joined(separator: " ") }.joined(separator: ", ")
-            return doseNames
-        }
-        return nil
+        guard let ringing else { return nil }
+        let doses = ringing.doses.map { [$0.medication.name, $0.medication.strength].compactMap(\.self).joined(separator: " ") }
+        return [doses, ringing.appointments.map(\.title)]
+            .map { $0.joined(separator: ", ") }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
     }
 }
 

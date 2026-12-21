@@ -26,7 +26,6 @@ struct MedicationsScreen: View {
         ScrollView {
             // Not lazy. A lazy stack reused an archived card with its old menu.
             VStack(alignment: .leading, spacing: 8) {
-                // Medications only need alarm permission (like Android)
                 if reminded && alarmPermission != .authorized {
                     AlarmPermissionCard(permission: $alarmPermission, notificationPermission: $notificationPermission, database: database, kinds: [.alarm])
                 }

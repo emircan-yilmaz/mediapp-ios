@@ -2,42 +2,39 @@ import Foundation
 import GRDB
 import UserNotifications
 
-nonisolated func appointmentNotificationIdentifiers(
-    appointments: [Appointment],
-    now: Date,
-    zone: TimeZone
-) -> [String] {
-    var ids: [String] = []
-    let today = LocalDate(now, in: zone)
-    for appt in appointments where appt.archivedAt == nil && appt.dayIn(zone) >= today {
-        for reminder in appt.reminders where reminder.kind == .notification {
-            let fireAt = appt.startsAt.addingTimeInterval(-Double(reminder.minutesBefore) * 60)
-            guard fireAt > now else { continue }
-            ids.append("\(appt.id)-\(reminder.minutesBefore)-notification")
-        }
-    }
-    return ids
+nonisolated struct AppointmentNotification {
+    let id: String
+    let appointment: Appointment
+    let at: Date
 }
 
-nonisolated func appointmentNotificationContent(
-    for appointment: Appointment,
-    minutesBefore: Int,
-    zone: TimeZone
-) -> UNNotificationContent {
+// An alarm at the same minute already tells it, so that notification is left out. iOS keeps 64 pending at most, so the
+// soonest are set and the rest once the app opens after those have gone.
+nonisolated func appointmentNotifications(appointments: [Appointment], now: Date) -> [AppointmentNotification] {
+    let active = appointments.filter { $0.archivedAt == nil }
+    let alarmTimes = Set(active.flatMap { appt in
+        appt.reminders.filter { $0.kind == .alarm }.map { appt.startsAt.addingTimeInterval(-Double($0.minutesBefore) * 60) }
+    })
+    return active.flatMap { appt in
+        appt.reminders.filter { $0.kind == .notification }.compactMap { reminder in
+            let at = appt.startsAt.addingTimeInterval(-Double(reminder.minutesBefore) * 60)
+            guard at > now, !alarmTimes.contains(at) else { return nil }
+            return AppointmentNotification(id: "\(appt.id)-\(reminder.minutesBefore)-notification", appointment: appt, at: at)
+        }
+    }
+    .sorted { $0.at < $1.at }
+    .prefix(64)
+    .map(\.self)
+}
+
+// "11 Aralık Cuma · 14:30" rather than "Yarın", which would be wrong when the notification is read a day later.
+nonisolated func appointmentNotificationContent(for appointment: Appointment, zone: TimeZone) -> UNNotificationContent {
+    let day = LocalDate(appointment.startsAt, in: zone)
+    let time = "\(day.dayMonthDisplay) \(weekdayName(day.isoWeekday)) · \(LocalTime(appointment.startsAt, in: zone))"
     let content = UNMutableNotificationContent()
     content.title = appointment.title
-    var bodyParts: [String] = []
-    let fireAt = appointment.startsAt.addingTimeInterval(-Double(minutesBefore) * 60)
-    bodyParts.append(appointmentTime(fireAt, today: LocalDate(Date.now, in: zone), zone: zone))
-    if let location = appointment.location {
-        bodyParts.append(location)
-    }
-    if let notes = appointment.notes {
-        bodyParts.append(notes)
-    }
-    content.body = bodyParts.joined(separator: "\n")
+    content.body = [time, appointment.location, appointment.notes].compactMap(\.self).joined(separator: "\n")
     content.sound = .default
-    content.categoryIdentifier = "appointment_reminder"
     return content
 }
 
@@ -49,66 +46,26 @@ func scheduleAppointmentNotifications(
     guard settings.authorizationStatus == .authorized else { return }
 
     let appointments = try await database.queue.read { db in
-        try Appointment
-            .filter(Column("deletedAt") == nil)
-            .order(Column("startsAt"))
-            .fetchAll(db)
+        try Appointment.filter(Column("deletedAt") == nil).fetchAll(db)
     }
-    let active = appointments.filter { $0.archivedAt == nil }
-    let now = Date.now
-    let zone = TimeZone.current
-
-    // Compute all alarm fire times for appointments (to suppress notification at same minute).
-    let alarmFireTimes: Set<Date> = Set(active.flatMap { appt in
-        appt.reminders
-            .filter { $0.kind == .alarm }
-            .map { appt.startsAt.addingTimeInterval(-Double($0.minutesBefore) * 60) }
-            .filter { $0 > now }
-    })
-
-    let existingIds = try await notificationCenter.pendingNotificationRequests()
-        .filter { $0.identifier.hasSuffix("-notification") }
+    let planned = appointmentNotifications(appointments: appointments, now: .now)
+    let plannedIds = Set(planned.map(\.id))
+    let stale = await notificationCenter.pendingNotificationRequests()
         .map(\.identifier)
+        .filter { $0.hasSuffix("-notification") && !plannedIds.contains($0) }
+    notificationCenter.removePendingNotificationRequests(withIdentifiers: stale)
 
-    let wantedIds = appointmentNotificationIdentifiers(appointments: active, now: now, zone: zone)
-
-    for id in existingIds where !wantedIds.contains(id) {
-        notificationCenter.removePendingNotificationRequests(withIdentifiers: [id])
+    let zone = TimeZone.current
+    for notification in planned {
+        let components = Calendar.current.dateComponents(in: zone, from: notification.at)
+        // Adding with a pending request's id replaces it, so an edited appointment's time and text are updated.
+        let request = UNNotificationRequest(
+            identifier: notification.id,
+            content: appointmentNotificationContent(for: notification.appointment, zone: zone),
+            trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        )
+        try? await notificationCenter.add(request)
     }
-
-    for appt in active {
-        for reminder in appt.reminders where reminder.kind == .notification {
-            let fireAt = appt.startsAt.addingTimeInterval(-Double(reminder.minutesBefore) * 60)
-            guard fireAt > now else { continue }
-            // Same-minute rule: if an alarm exists at this exact fire time, skip notification.
-            if alarmFireTimes.contains(fireAt) { continue }
-            let id = "\(appt.id)-\(reminder.minutesBefore)-notification"
-            guard !existingIds.contains(id) else { continue }
-
-            let content = appointmentNotificationContent(for: appt, minutesBefore: reminder.minutesBefore, zone: zone)
-            let components = Calendar.current.dateComponents(in: zone, from: fireAt)
-            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-            let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
-            try? await notificationCenter.add(request)
-        }
-    }
-}
-
-func cancelAppointmentNotifications(
-    for appointmentId: String,
-    notificationCenter: UNUserNotificationCenter = .current()
-) {
-    let ids = [
-        "\(appointmentId)-15-notification",
-        "\(appointmentId)-30-notification",
-        "\(appointmentId)-60-notification",
-        "\(appointmentId)-120-notification",
-        "\(appointmentId)-180-notification",
-        "\(appointmentId)-360-notification",
-        "\(appointmentId)-720-notification",
-        "\(appointmentId)-1440-notification",
-    ]
-    notificationCenter.removePendingNotificationRequests(withIdentifiers: ids)
 }
 
 func requestNotificationPermission() async -> UNAuthorizationStatus {
@@ -122,8 +79,4 @@ func requestNotificationPermission() async -> UNAuthorizationStatus {
     } catch {
         return .denied
     }
-}
-
-func notificationPermissionStatus() async -> UNAuthorizationStatus {
-    await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
 }
