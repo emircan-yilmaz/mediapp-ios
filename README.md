@@ -21,6 +21,7 @@ The Android app is further along, and this one follows it in the same order:
 - The calendar: a month view with a mark for each day, the chosen day's planned and off-plan doses, and as-needed medications with their next allowed time and a Taken button
 - Reminders with AlarmKit, so they ring through silent mode and Focus: an alarm for each of the next 30 moments with a dose due, titled with the medication's name, a Live Activity with Stop and Taken buttons on the lock screen and in the Dynamic Island, and a full-screen page in the app for an alarm that rings while it is open
 - Answering an alarm with Taken, on the alarm itself too: it records the doses as taken and stops the alarm without opening the app
+- Appointments: single or as a series, on the calendar and in a list of their own, with today's, or else the next one, on the Today tab. Each can have an alarm, a notification or both, set to come a chosen time before it; an appointment and a dose due at the same minute share one alarm
 - An optional account on the Profile tab, with email and password. Signed in, the phone's records sync with the backend, as in the Android app; the sign-in is kept in the Keychain, on this device only
 
 
@@ -46,11 +47,11 @@ The app runs on iPhone with iOS 26 and newer. Sign-in and sync talk to the API a
 
 | Path | What's in it |
 | --- | --- |
-| `MediApp/` | The app, by feature (`Today`, `Calendar`, `Medications`, `Profile`) |
+| `MediApp/` | The app, by feature (`Today`, `Calendar`, `Medications`, `Appointments`, `Profile`, `Sync`) |
 | `MediApp/Data/` | The database: tables, migrations and ids |
 | `MediApp/Doses/` | Dose events, and the planned doses of a day with their state |
 | `MediApp/Scheduling/` | The schedule engine: rules, planned dose times, medications taken when needed |
-| `MediApp/Reminders/` | The alarms: which to set, and keeping AlarmKit's list in step with the doses |
+| `MediApp/Reminders/` | The alarms and appointment notifications: which to set, and keeping them in step with the doses and appointments |
 | `MediApp/UI/` | The appearance setting, the type scale and shared views such as the dose card |
 | `MediApp/Assets.xcassets/` | Colors, each with a light and a dark value, and icons |
 | `MediApp/Fonts/` | Figtree |
