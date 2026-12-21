@@ -17,8 +17,6 @@ nonisolated struct Push: Encodable {
     var doseEvents: [DoseEvent]
     var appointments: [Appointment]
 
-    var isEmpty: Bool { medications.isEmpty && schedules.isEmpty && doseEvents.isEmpty && appointments.isEmpty }
-
     // Up to 500 rows per list; each request saves medications before their schedules and doses.
     var pages: [Push] {
         let count = [medications.count, schedules.count, doseEvents.count, appointments.count].max()!
@@ -146,7 +144,7 @@ nonisolated enum SyncJSON {
         var whole = text
         var milliseconds: Int64 = 0
         if let dot = text.firstIndex(of: ".") {
-            let digits = text[text.index(after: dot)...].prefix(while: \.isNumber)
+            let digits = text[text.index(after: dot)...].prefix(while: { $0.isASCII && $0.isNumber })
             milliseconds = Int64((digits + "000").prefix(3))!
             whole.removeSubrange(dot..<text.index(dot, offsetBy: digits.count + 1))
         }

@@ -61,6 +61,10 @@ struct SyncTests {
         #expect(try #require(SyncJSON.parse(text)).milliseconds == milliseconds)
     }
 
+    @Test func aTimeWithOtherDigitsIsNotATime() {
+        #expect(SyncJSON.parse("2026-12-20T10:00:00.١٢٣+00:00") == nil)
+    }
+
     @Test func aPageFromTheApiReadsIntoTheTablesRows() throws {
         let page = try SyncJSON.decoder.decode(Changes.self, from: Data("""
             {
