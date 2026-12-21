@@ -135,11 +135,7 @@ private struct Home: View {
             }
         }
         .task {
-            // Poll notification permission periodically since there's no async sequence for it.
-            while !Task.isCancelled {
-                notificationPermission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-                try? await Task.sleep(for: .seconds(5))
-            }
+            notificationPermission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         }
         .task {
             do {
