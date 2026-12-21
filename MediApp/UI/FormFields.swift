@@ -82,9 +82,10 @@ struct DayField: View {
 
     var body: some View {
         // Phone's zone, unlike the form's UTC, so the calendar marks the right today.
-        let lower = from?.startOfDay(in: .current) ?? .distantPast
+        // The API refuses other years.
+        let lower = (from ?? LocalDate(year: 2000, month: 1, day: 1)).startOfDay(in: .current)
         // A reversed range crashes.
-        let upper = max(lower, through?.startOfDay(in: .current) ?? .distantFuture)
+        let upper = max(lower, (through ?? LocalDate(year: 2100, month: 12, day: 31)).startOfDay(in: .current))
         let selection = Binding(get: { day.startOfDay(in: .current) }, set: { day = LocalDate($0, in: .current) })
         Button {
             onOpen()
